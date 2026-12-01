@@ -210,6 +210,8 @@ export interface FetchPostHrgPageParams {
   /** Match exact value of person_responsible (case-insensitive).
    *  "unassigned" filters to rows where person_responsible IS NULL / empty. */
   responsible?: string;
+  /** Match exact value of type_of_docs_needed (case-insensitive). */
+  docsNeeded?: string;
   recordType?: PostHrgRecordType | "all";
   hearingDateFrom?: string | null;
   hearingDateTo?: string | null;
@@ -284,6 +286,12 @@ export async function fetchPostHrgDevPage(
     }
   }
 
+  if (params.docsNeeded && params.docsNeeded !== "all") {
+    conditions.push(`LOWER(p.type_of_docs_needed) = LOWER($${idx})`);
+    values.push(params.docsNeeded);
+    idx++;
+  }
+
   if (params.recordType && params.recordType !== "all") {
     conditions.push(`p.record_type = $${idx}`);
     values.push(params.recordType);
@@ -293,11 +301,14 @@ export async function fetchPostHrgDevPage(
   // Whitelist the date column so an unexpected dateField value can't smuggle
   // SQL. hearing_date and deadline are DATE columns; created_at is TIMESTAMP
   // so cast to date for a same-day inclusive compare against YYYY-MM-DD bounds.
+  // Same routing as PostHrgCell: MR rows with a hearing show the hearing's deadline.
+  const reviewDeadline =
+    "(CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END)";
   const dateCol =
     params.dateField === "created_at"
       ? "p.created_at::date"
       : params.dateField === "deadline"
-        ? "p.deadline"
+        ? reviewDeadline
         : "p.hearing_date";
 
   if (params.hearingDateFrom) {
@@ -318,7 +329,7 @@ export async function fetchPostHrgDevPage(
 
   if (params.overdueOnly) {
     conditions.push(
-      `(p.deadline IS NOT NULL AND p.deadline < CURRENT_DATE AND LOWER(COALESCE(p.status, '')) <> 'completed')`,
+      `(${reviewDeadline} IS NOT NULL AND ${reviewDeadline} < CURRENT_DATE AND LOWER(COALESCE(p.status, '')) <> 'completed')`,
     );
   }
 
@@ -449,22 +460,23 @@ export async function fetchPostHrgDevStats(
   recordType?: PostHrgRecordType | "all",
 ): Promise<PostHrgDevStats> {
   const where =
-    recordType && recordType !== "all" ? `WHERE record_type = $1` : ``;
+    recordType && recordType !== "all" ? `WHERE p.record_type = $1` : ``;
   const values = recordType && recordType !== "all" ? [recordType] : [];
   const { rows } = await db.query(
     `
     SELECT
       COUNT(*)::int AS total,
-      COUNT(*) FILTER (WHERE LOWER(status) = 'pending')::int AS pending,
-      COUNT(*) FILTER (WHERE LOWER(status) = 'in progress')::int AS in_progress,
-      COUNT(*) FILTER (WHERE LOWER(status) = 'completed')::int AS completed,
+      COUNT(*) FILTER (WHERE LOWER(p.status) = 'pending')::int AS pending,
+      COUNT(*) FILTER (WHERE LOWER(p.status) = 'in progress')::int AS in_progress,
+      COUNT(*) FILTER (WHERE LOWER(p.status) = 'completed')::int AS completed,
       COUNT(*) FILTER (
-        WHERE deadline < CURRENT_DATE
-        AND (LOWER(status) IS DISTINCT FROM 'completed')
-        AND (LOWER(status) IS DISTINCT FROM 'records closed')
-        AND (LOWER(status) IS DISTINCT FROM 'cancelled')
+        WHERE (CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END) < CURRENT_DATE
+        AND (LOWER(p.status) IS DISTINCT FROM 'completed')
+        AND (LOWER(p.status) IS DISTINCT FROM 'records closed')
+        AND (LOWER(p.status) IS DISTINCT FROM 'cancelled')
       )::int AS overdue
-    FROM post_hrg_development
+    FROM post_hrg_development p
+    LEFT JOIN hearings h ON h.id = p.hearing_id
     ${where}
   `,
     values,

@@ -1723,8 +1723,11 @@ const TERMINAL_STATUSES = ["completed", "records closed"];
 
 const isOverdueCheck = (r: PostHrgDevRow) => {
   const s = r.status?.toLowerCase() ?? "";
-  if (!r.deadline || TERMINAL_STATUSES.includes(s)) return false;
-  return new Date(r.deadline) < new Date();
+  // Same deadline the Post HRG Review cell shows (see PostHrgCell).
+  const deadline =
+    r.record_type === "MR" && r.hearing_id ? r.post_hrg_deadline : r.deadline;
+  if (!deadline || TERMINAL_STATUSES.includes(s)) return false;
+  return new Date(deadline) < new Date();
 };
 
 // ─── Memoized Row ─────────────────────────────────────────────────────────────
@@ -1941,6 +1944,8 @@ export function PostHrgClient({
   // fetchPage / handleFilterChange's signature for one more value.
   const [responsibleFilter, setResponsibleFilter] = useState<string>("all");
   const responsibleFilterRef = useRef<string>("all");
+  const [docsNeededFilter, setDocsNeededFilter] = useState<string>("all");
+  const docsNeededFilterRef = useRef<string>("all");
   // "Show NEW only" toggle — when ON, only unacknowledged rows are returned.
   // Threaded via ref so the existing fetchPage signature stays stable.
   const [showNewOnly, setShowNewOnly] = useState<boolean>(false);
@@ -2215,6 +2220,10 @@ export function PostHrgClient({
             responsibleFilterRef.current !== "all"
               ? responsibleFilterRef.current
               : undefined,
+          docsNeeded:
+            docsNeededFilterRef.current !== "all"
+              ? docsNeededFilterRef.current
+              : undefined,
           recordType: recordTypeRef.current,
           hearingDateFrom: dateRangeRef.current.from || undefined,
           hearingDateTo: dateRangeRef.current.to || undefined,
@@ -2411,6 +2420,15 @@ export function PostHrgClient({
     (next: string) => {
       responsibleFilterRef.current = next;
       setResponsibleFilter(next);
+      refetchWithCurrentFilters();
+    },
+    [refetchWithCurrentFilters],
+  );
+
+  const handleDocsNeededFilterChange = useCallback(
+    (next: string) => {
+      docsNeededFilterRef.current = next;
+      setDocsNeededFilter(next);
       refetchWithCurrentFilters();
     },
     [refetchWithCurrentFilters],
@@ -3727,6 +3745,21 @@ export function PostHrgClient({
                       </option>
                     ))}
                   </select>
+                  <select
+                    className={cn(SELECT_CLS, "flex-1 sm:w-44")}
+                    value={docsNeededFilter}
+                    onChange={(e) =>
+                      handleDocsNeededFilterChange(e.target.value)
+                    }
+                    aria-label="Filter by Docs Needed"
+                  >
+                    <option value="all">All Docs Needed</option>
+                    {DYNAMIC_DOCS_NEEDED_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                   <div className="relative flex items-center gap-1.5">
                     <select
                       className={cn(SELECT_CLS, "flex-1 sm:w-44")}
@@ -3764,7 +3797,7 @@ export function PostHrgClient({
                     >
                       <option value="hearing_date">Hearing Date</option>
                       <option value="created_at">Date Added</option>
-                      <option value="deadline">Deadline Date</option>
+                      <option value="deadline">Post HRG Review</option>
                     </select>
 
                     <select
