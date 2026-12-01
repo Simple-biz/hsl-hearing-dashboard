@@ -3691,9 +3691,9 @@ export function PostHrgClient({
                     )
                   }
                 />
-                <div className="flex gap-2 flex-1 sm:flex-none flex-wrap">
+                <div className="flex gap-2 flex-1 sm:basis-full min-w-0 flex-wrap">
                   <select
-                    className={cn(SELECT_CLS, "flex-1 sm:w-40")}
+                    className={cn(SELECT_CLS, "flex-1 min-w-36 sm:w-40")}
                     value={statusFilter}
                     onChange={(e) =>
                       handleFilterChange(
@@ -3712,7 +3712,7 @@ export function PostHrgClient({
                     ))}
                   </select>
                   <select
-                    className={cn(SELECT_CLS, "flex-1 sm:w-48")}
+                    className={cn(SELECT_CLS, "flex-1 min-w-36 sm:w-48")}
                     value={phStatusFilter}
                     onChange={(e) =>
                       handleFilterChange(
@@ -3731,7 +3731,7 @@ export function PostHrgClient({
                     ))}
                   </select>
                   <select
-                    className={cn(SELECT_CLS, "flex-1 sm:w-44")}
+                    className={cn(SELECT_CLS, "flex-1 min-w-36 sm:w-44")}
                     value={responsibleFilter}
                     onChange={(e) =>
                       handleResponsibleFilterChange(e.target.value)
@@ -3746,7 +3746,7 @@ export function PostHrgClient({
                     ))}
                   </select>
                   <select
-                    className={cn(SELECT_CLS, "flex-1 sm:w-44")}
+                    className={cn(SELECT_CLS, "flex-1 min-w-36 sm:w-44")}
                     value={docsNeededFilter}
                     onChange={(e) =>
                       handleDocsNeededFilterChange(e.target.value)
@@ -3760,7 +3760,7 @@ export function PostHrgClient({
                       </option>
                     ))}
                   </select>
-                  <div className="relative flex items-center gap-1.5">
+                  <div className="relative flex flex-wrap items-center gap-1.5">
                     <select
                       className={cn(SELECT_CLS, "flex-1 sm:w-44")}
                       value={indicatorFilter}
