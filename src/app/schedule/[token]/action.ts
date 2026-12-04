@@ -73,26 +73,35 @@ export async function authenticateToken(
 const SCHEDULE_RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 /**
- * Self-service password reset for this schedule link, for a rep who has
- * the URL but lost/forgot the password. Always resolves the same way
- * regardless of whether `email` matches the rep tied to this token, so the
- * caller can't use this to confirm whose link they're looking at -- same
- * anti-enumeration approach as the dashboard's requestPasswordReset.
+ * Self-service password reset for a rep's schedule link, for a rep who has
+ * the URL but lost/forgot the password. The rep is matched by email alone
+ * against their current active token, not the token in the URL, so an old
+ * bookmarked link still resets the rep's current link. Always resolves the
+ * same way whether or not `email` matches, so the caller can't use this to
+ * confirm whose link they're looking at -- same anti-enumeration approach as
+ * the dashboard's requestPasswordReset.
  */
 export async function requestScheduleTokenPasswordReset(
-  token: string,
+  _token: string,
   email: string,
 ): Promise<{ success: true }> {
   const { rows } = await db.query(
     `SELECT t.id AS token_id, r.name, r.email
      FROM rep_schedule_tokens t
      JOIN representatives r ON t.rep_id = r.id
-     WHERE t.token = $1 AND t.is_active = true AND (t.expires_at IS NULL OR t.expires_at > NOW())
-       AND ${normalizedEmailSql("r.email")} = $2`,
-    [token, normalizeEmail(email)],
+     WHERE t.is_active = true AND (t.expires_at IS NULL OR t.expires_at > NOW())
+       AND ${normalizedEmailSql("r.email")} = $1`,
+    [normalizeEmail(email)],
   );
 
-  if (rows.length === 0) {
+  // Exactly one match only: if two active links ever share the same address,
+  // send nothing rather than guess which one was meant.
+  if (rows.length !== 1) {
+    // Internal only, never surfaced to the requester (anti-enumeration).
+    await logSystemActivity(
+      "schedule_password_reset_no_match",
+      `Schedule password reset requested for ${normalizeEmail(email)}: ${rows.length} active schedule links matched, no email sent`,
+    );
     return { success: true };
   }
 
