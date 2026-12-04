@@ -3,7 +3,31 @@
 import { db } from "@/lib/db";
 import { excludeWithdrawnSql } from "@/lib/hearing-filters";
 import { saveRepAvailabilityMonth } from "@/lib/rep-schedule";
-import { SCHEDULE_ACTIONS } from "@/lib/roles";
+import { SCHEDULE_ACTIONS, type UserRole } from "@/lib/roles";
+import { canUserAccessPage } from "@/lib/page-access";
+import { redirect } from "next/navigation";
+
+// Every exported action calls this first. The caller needs Schedule page
+// access (role default or per-user override), and a rep may only touch their
+// own rep id, found the same way page.tsx finds it. Returns the rep scope for
+// list actions: null = all reps, otherwise only that rep id (0 = a rep with
+// no linked rep record, which matches nothing).
+async function requireScheduleCaller(repId?: number) {
+  const { requireAuth } = await import("@/lib/session");
+  const session = await requireAuth();
+  const role = session.user.role as UserRole;
+  if (!(await canUserAccessPage(Number(session.user.id), role, "schedule"))) {
+    redirect("/");
+  }
+  if (role !== "rep") return { repScope: null };
+  const { rows } = await db.query(
+    "SELECT id FROM representatives WHERE email = $1 AND is_active = true LIMIT 1",
+    [session.user.email],
+  );
+  const ownRepId = (rows[0]?.id as number | undefined) ?? 0;
+  if (repId !== undefined && repId !== ownRepId) redirect("/");
+  return { repScope: ownRepId };
+}
 
 // Every write below is gated on a SCHEDULE_ACTIONS entry, so a user granted
 // the page through a per-user override (e.g. hearings_agent) stays view-only.
@@ -40,8 +64,10 @@ export interface RepOption {
 }
 
 export async function getRepList(): Promise<RepOption[]> {
+  const { repScope } = await requireScheduleCaller();
   const { rows } = await db.query(
-    "SELECT id, name, rep_type, email, timezone FROM representatives WHERE is_active = true ORDER BY CASE rep_type WHEN 'internal_advocates' THEN 1 WHEN 'in-house' THEN 1 ELSE 2 END, name",
+    "SELECT id, name, rep_type, email, timezone FROM representatives WHERE is_active = true AND ($1::int IS NULL OR id = $1) ORDER BY CASE rep_type WHEN 'internal_advocates' THEN 1 WHEN 'in-house' THEN 1 ELSE 2 END, name",
+    [repScope],
   );
   return rows as RepOption[];
 }
@@ -50,6 +76,7 @@ export async function getAvailability(
   repId: number,
   yearMonth: string,
 ): Promise<AvailabilityDay[]> {
+  await requireScheduleCaller(repId);
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(yearMonth.split("-")[0]),
@@ -89,6 +116,7 @@ export async function getHearingsForMonth(
   repId: number,
   yearMonth: string,
 ): Promise<HearingOnDay[]> {
+  await requireScheduleCaller(repId);
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(yearMonth.split("-")[0]),
@@ -119,6 +147,7 @@ export async function getHearingsForRange(
   startYearMonth: string,
   endYearMonth: string,
 ): Promise<HearingOnDay[]> {
+  await requireScheduleCaller(repId);
   const firstDay = `${startYearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(endYearMonth.split("-")[0]),
@@ -142,6 +171,7 @@ export async function getHearingsForRange(
 export async function getFederalHolidays(
   yearMonth: string,
 ): Promise<Record<string, string>> {
+  await requireScheduleCaller();
   const year = yearMonth.split("-")[0];
   const { rows } = await db.query(
     "SELECT holiday_date::text AS date, holiday_name FROM federal_holidays WHERE EXTRACT(YEAR FROM holiday_date) = $1",
@@ -162,6 +192,7 @@ export async function saveAvailability(
   }[],
   lockSchedule: boolean,
 ) {
+  await requireScheduleCaller(repId);
   await requireScheduleAction("edit_availability");
   await saveRepAvailabilityMonth(repId, yearMonth, days, lockSchedule);
   const { logAction } = await import("@/lib/activity-log");
@@ -177,6 +208,7 @@ export async function saveAvailability(
 }
 
 export async function unlockSchedule(repId: number, yearMonth: string) {
+  await requireScheduleCaller(repId);
   await requireScheduleAction("lock_schedule");
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
@@ -205,6 +237,7 @@ export async function getScheduleDeadlineException(
   repId: number,
   yearMonth: string,
 ): Promise<boolean> {
+  await requireScheduleCaller(repId);
   const { rows } = await db.query(
     "SELECT 1 FROM rep_schedule_deadline_exceptions WHERE rep_id = $1 AND year_month = $2",
     [repId, yearMonth],
@@ -219,6 +252,7 @@ export async function getScheduleDeadlineException(
  * schedule, the normal schedule_locked guard takes back over on its own.
  */
 export async function grantScheduleException(repId: number, yearMonth: string) {
+  await requireScheduleCaller(repId);
   const session = await requireScheduleAction("lock_schedule");
   await db.query(
     `INSERT INTO rep_schedule_deadline_exceptions (rep_id, year_month, granted_by)
@@ -238,6 +272,7 @@ export async function grantScheduleException(repId: number, yearMonth: string) {
 }
 
 export async function resetSchedule(repId: number, yearMonth: string) {
+  await requireScheduleCaller(repId);
   await requireScheduleAction("edit_availability");
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
@@ -276,6 +311,7 @@ export interface RepLockStatus {
 export async function fetchRepLockStatuses(
   yearMonth: string,
 ): Promise<RepLockStatus[]> {
+  const { repScope } = await requireScheduleCaller();
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(yearMonth.split("-")[0]),
@@ -296,12 +332,12 @@ export async function fetchRepLockStatuses(
      LEFT JOIN rep_availability ra
        ON ra.rep_id = r.id
        AND ra.availability_date BETWEEN $1 AND $2
-     WHERE r.is_active = true
+     WHERE r.is_active = true AND ($3::int IS NULL OR r.id = $3)
      GROUP BY r.id, r.name, r.rep_type, r.email
      ORDER BY
        COALESCE(BOOL_OR(ra.schedule_locked), false) ASC,
        r.name ASC`,
-    [firstDay, lastDay],
+    [firstDay, lastDay, repScope],
   );
 
   return rows.map((r) => ({
@@ -315,6 +351,7 @@ export async function fetchRepLockStatuses(
 }
 
 export async function updateRepTimezone(repId: number, timezone: string) {
+  await requireScheduleCaller(repId);
   await requireScheduleAction("edit_availability");
   const valid = [
     "America/New_York",
