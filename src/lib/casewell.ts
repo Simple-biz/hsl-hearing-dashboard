@@ -210,3 +210,71 @@ export async function fetchClientAssigneePage({
   const next = typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
   return { items, nextCursor: next, skipped };
 }
+
+/** The fields the casewell_client_id backfill matches hearings on. PHI: keep in memory only. */
+export interface CasewellClientMatchFields {
+  id: number;
+  legacyClientId: number | null;
+  claimantName: string;
+  ssnLast4: string;
+}
+
+export interface CasewellClientMatchPage {
+  items: CasewellClientMatchFields[];
+  nextCursor: string | null;
+  /** Rows with no usable Casewell id, left out of items. */
+  skipped: number;
+}
+
+/**
+ * One page of every Casewell client (all levels), reduced to the fields used
+ * to link hearings to Casewell's own client id. Unlike the POC sweep this is
+ * not filtered by level: older hearings' clients have moved past Hearing.
+ */
+export async function fetchClientMatchPage({
+  cursor,
+  throttle,
+}: {
+  cursor: string | null;
+  throttle: boolean;
+}): Promise<CasewellClientMatchPage> {
+  if (throttle) await sleep(PAGE_DELAY_MS);
+
+  const params: Record<string, string> = { page_size: String(PAGE_SIZE) };
+  if (cursor) params.cursor = cursor;
+  const json = await casewellGet("/api/clients", params);
+
+  if (!json || typeof json !== "object" || !Array.isArray((json as { items?: unknown }).items)) {
+    throw new CasewellApiError("Casewell client list had an unexpected shape", 0);
+  }
+  const page = json as { items: unknown[]; next_cursor?: unknown };
+
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const items: CasewellClientMatchFields[] = [];
+  let skipped = 0;
+  for (const raw of page.items) {
+    const row = raw as {
+      id?: unknown;
+      legacy_client_id?: unknown;
+      claimant_name?: unknown;
+      first_name?: unknown;
+      last_name?: unknown;
+      ssn_last4?: unknown;
+    };
+    const id = Number(row?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      skipped++;
+      continue;
+    }
+    const legacy = Number(row.legacy_client_id);
+    items.push({
+      id,
+      legacyClientId: Number.isSafeInteger(legacy) && legacy > 0 ? legacy : null,
+      claimantName: str(row.claimant_name) || `${str(row.first_name)} ${str(row.last_name)}`,
+      ssnLast4: str(row.ssn_last4),
+    });
+  }
+
+  const next = typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
+  return { items, nextCursor: next, skipped };
+}
