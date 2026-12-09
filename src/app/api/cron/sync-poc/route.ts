@@ -22,10 +22,12 @@ const TIME_BUDGET_MS = 700_000;
  * into hearings.poc, shown as the read-only POC column on the dashboard.
  *
  * Sweeps every Casewell client at the Hearing level (~12k, ~120 pages) and
- * matches them to hearings on the legacy (Chronicle) client id at the end of
- * chronicle_link. Only rows whose POC actually changed are written;
- * poc_synced_at marks when that happened. Hearings with no chronicle_link,
- * or whose client has moved past the Hearing level, keep their last value.
+ * matches them to hearings on hearings.casewell_client_id (Casewell's own
+ * client id, [HSLD-11]; the Chronicle id in chronicle_link is not used, since
+ * Chronicle is being retired). Only rows whose POC actually changed are
+ * written; poc_synced_at marks when that happened. Hearings with no
+ * casewell_client_id, or whose client has moved past the Hearing level, keep
+ * their last value.
  *
  * Why a full sweep and not incremental: Casewell's last_change_date is the
  * SSA status date, not a record-edit date, and its updated_at is shared by
@@ -60,7 +62,7 @@ export async function GET(request: Request) {
 
   const started = Date.now();
 
-  // legacy client id -> assignee name (null = unassigned in Casewell)
+  // Casewell client id -> assignee name (null = unassigned in Casewell)
   const assignees = new Map<number, string | null>();
   let cursor: string | null = null;
   let pages = 0;
@@ -76,7 +78,7 @@ export async function GET(request: Request) {
       });
       pages++;
       skipped += page.skipped;
-      for (const c of page.items) assignees.set(c.legacyClientId, c.assignedUserName);
+      for (const c of page.items) assignees.set(c.casewellClientId, c.assignedUserName);
       cursor = page.nextCursor;
       if (!cursor) {
         complete = true;
@@ -102,15 +104,14 @@ export async function GET(request: Request) {
   const ids = [...assignees.keys()];
   const names = ids.map((id) => assignees.get(id) ?? null);
 
-  // Single statement: match on the trailing numeric id in chronicle_link and
-  // write only where the value differs.
+  // Single statement: match on casewell_client_id and write only where the
+  // value differs.
   const { rowCount } = await db.query(
     `UPDATE hearings h
         SET poc = v.name,
             poc_synced_at = NOW()
-       FROM unnest($1::bigint[], $2::text[]) AS v(legacy_id, name)
-      WHERE h.chronicle_link ~ '/clients/[0-9]+'
-        AND substring(h.chronicle_link from '/clients/([0-9]+)')::bigint = v.legacy_id
+       FROM unnest($1::bigint[], $2::text[]) AS v(casewell_id, name)
+      WHERE h.casewell_client_id = v.casewell_id
         AND h.poc IS DISTINCT FROM v.name`,
     [ids, names],
   );

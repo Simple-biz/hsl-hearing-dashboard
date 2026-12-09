@@ -44,14 +44,14 @@ export class CasewellApiError extends Error {
 
 /** The two fields the POC sync reads from a ClientListItem. */
 export interface CasewellClientAssignee {
-  legacyClientId: number;
+  casewellClientId: number;
   assignedUserName: string | null;
 }
 
 export interface CasewellAssigneePage {
   items: CasewellClientAssignee[];
   nextCursor: string | null;
-  /** Rows with no usable legacy_client_id, left out of items. */
+  /** Rows with no usable Casewell id, left out of items. */
   skipped: number;
 }
 
@@ -158,9 +158,8 @@ async function casewellGet(
 }
 
 /**
- * One page of Casewell clients at one case level, reduced to legacy id +
- * assignee. `legacy_client_id` is the Chronicle client id, the number at the
- * end of hearings.chronicle_link.
+ * One page of Casewell clients at one case level, reduced to Casewell's own
+ * client id + assignee. The id is what hearings.casewell_client_id holds.
  *
  * Filtered by level, not hearing date: most Casewell clients (including ones
  * with a scheduled hearing here) have no hearing_schedule_date, so a date
@@ -194,8 +193,8 @@ export async function fetchClientAssigneePage({
   const items: CasewellClientAssignee[] = [];
   let skipped = 0;
   for (const raw of page.items) {
-    const row = raw as { legacy_client_id?: unknown; assigned_user_name?: unknown };
-    const id = Number(row?.legacy_client_id);
+    const row = raw as { id?: unknown; assigned_user_name?: unknown };
+    const id = Number(row?.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
       skipped++;
       continue;
@@ -204,7 +203,7 @@ export async function fetchClientAssigneePage({
       typeof row.assigned_user_name === "string" && row.assigned_user_name.trim()
         ? row.assigned_user_name.trim()
         : null;
-    items.push({ legacyClientId: id, assignedUserName: name });
+    items.push({ casewellClientId: id, assignedUserName: name });
   }
 
   const next = typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
