@@ -2467,6 +2467,7 @@ export async function archiveHearings(
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
+            casewell_client_id,
             archived_by
           )
           SELECT
@@ -2481,6 +2482,7 @@ export async function archiveHearings(
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
+            casewell_client_id,
             $2
           FROM hearings WHERE id = $1
           ON CONFLICT (hearing_id) DO NOTHING
@@ -2581,7 +2583,8 @@ export async function unarchiveHearing(archiveId: number) {
         post_hrg_review, post_hrg_notes, post_hrg_deadline,
         claimant_location, representative_location,
         medical_expert, vocational_expert,
-        status_date, entered_hearing_level_date, download_type
+        status_date, entered_hearing_level_date, download_type,
+        casewell_client_id
       )
       SELECT
         hearing_id, claimant, ssn_last_4, claim_type,
@@ -2594,7 +2597,8 @@ export async function unarchiveHearing(archiveId: number) {
         post_hrg_review, post_hrg_notes, post_hrg_deadline::date,
         claimant_location, representative_location,
         medical_expert, vocational_expert,
-        status_date::date, entered_hearing_level_date::date, download_type
+        status_date::date, entered_hearing_level_date::date, download_type,
+        casewell_client_id
       FROM archived_hearings WHERE id = $1`,
       [archiveId],
     );
