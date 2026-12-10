@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Search, X as XIcon, ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { mapClaimType, splitOffice, stripSuffix } from "@/lib/casewell-check";
 import {
   fetchAllHearingsForCompare,
   unarchiveHearingByHearingId,
@@ -94,40 +95,6 @@ export function CasewellCompareModal({
     return result;
   };
 
-  const US_STATE_ABBR = new Set([
-    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID",
-    "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
-    "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
-    "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
-    "WI", "WY", "PR", "DC",
-  ]);
-
-  // "Hearing office" shows up in three shapes in a real export: "City, ST",
-  // "City, ST (Suffix)", and a comma-less "CITY ST" (e.g. "LAS VEGAS NV",
-  // "PHOENIX DOWNTOWN AZ"), plus bare city names with no state at all (e.g.
-  // "Wichita"). Verified against Ems's actual export: 107 distinct offices
-  // only matched the comma-less form, real enough to handle, not edge-case
-  // noise. Only split off a state when it's confirmed against the US state
-  // abbreviation list, never by position alone, otherwise keep the whole
-  // string as the city rather than guessing, same "don't guess" approach the
-  // Chronicle check already takes with its own location fields.
-  const splitOffice = (office: string): { city: string; state: string } => {
-    const commaMatch = office.match(/^(.*),\s*([A-Z]{2})(?:\s*\([^)]*\))?\s*$/);
-    if (commaMatch && US_STATE_ABBR.has(commaMatch[2]))
-      return { city: commaMatch[1].trim(), state: commaMatch[2] };
-    const tokens = office.trim().split(/\s+/);
-    const last = tokens[tokens.length - 1];
-    if (tokens.length > 1 && US_STATE_ABBR.has(last))
-      return { city: tokens.slice(0, -1).join(" "), state: last };
-    return { city: office.trim(), state: "" };
-  };
-
-  // Same suffix-strip the Chronicle check applies to DB-side claimant names,
-  // so a hearing previously imported as "Name (Rescheduled)" still matches
-  // on name rather than falsely reading as a new person.
-  const stripSuffix = (name: string) =>
-    name.replace(/\s*\([^)]+\)\s*$/g, "").trim();
-
   const parseCasewellCsv = (text: string): CasewellEntry[] => {
     const lines = text.split(/\r?\n/);
     const headers = lines[0]
@@ -173,13 +140,7 @@ export function CasewellCompareModal({
       // Casewell emits "T2", "T16", or "T2, T16"; same detection approach
       // the Chronicle check already uses for its own "TITLE 2"/"SSDI_T2"
       // style variants, normalized to the same stored claim_type values.
-      let claimType = cell(row, idxClaimType);
-      const ct = claimType.toUpperCase();
-      const hasT2 = ct.includes("T2");
-      const hasT16 = ct.includes("T16");
-      if (hasT2 && hasT16) claimType = "Concurrent";
-      else if (hasT2) claimType = "Title II";
-      else if (hasT16) claimType = "Title XVI";
+      const claimType = mapClaimType(cell(row, idxClaimType));
 
       const { city, state } = splitOffice(cell(row, idxOffice));
 
