@@ -122,6 +122,13 @@ export async function syncCasewellCheckItems(clients: CasewellClientForPlan[]): 
   );
   resolved += cr.rowCount ?? 0;
 
+  // Run history; the Casewell Check modal reads the latest row for "as of".
+  await db.query(
+    `INSERT INTO casewell_check_runs (differs, unlinked, casewell_only, upserted, resolved)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [plan.differs.length, plan.unlinked.length, plan.casewellOnly.length, upserted, resolved],
+  );
+
   return {
     differs: plan.differs.length,
     unlinked: plan.unlinked.length,

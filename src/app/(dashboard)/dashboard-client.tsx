@@ -71,6 +71,7 @@ import {
 import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 import { CsvCompareModal } from "@/components/modals/csv-compare-modal";
 import { CasewellCompareModal } from "@/components/modals/casewell-compare-modal";
+import { CasewellCheckModal } from "@/components/modals/casewell-check-modal";
 import { RescheduledHistoryModal } from "@/components/modals/rescheduled-history-modal";
 import { AddToPostHrgModal } from "@/components/modals/add-to-post-hrg-modal";
 import { PostHrgReviewModal } from "@/components/modals/post-hrg-review-modal";
@@ -3149,6 +3150,7 @@ export function DashboardClient({
   const [showRescheduledHistory, setShowRescheduledHistory] = useState(false);
   const [showCsvCompare, setShowCsvCompare] = useState(false);
   const [showCasewellCompare, setShowCasewellCompare] = useState(false);
+  const [showCasewellCheck, setShowCasewellCheck] = useState(false);
   const [showArchivedSheet, setShowArchivedSheet] = useState(false);
   const [archivedHearings, setArchivedHearings] = useState<
     ArchivedHearingRow[]
@@ -4001,6 +4003,16 @@ export function DashboardClient({
               📊 Casewell Compare
             </Button>
           )}
+          {canCsvCompare && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={cn("h-7 gap-1.5 text-[11px]", BTN_PRESS)}
+              onClick={() => setShowCasewellCheck(true)}
+            >
+              🔎 Casewell Check
+            </Button>
+          )}
         </DashboardNav>
 
         <StatsRow stats={stats} userRole={effectiveRole} />
@@ -4442,6 +4454,14 @@ export function DashboardClient({
         <CasewellCompareModal
           onClose={() => {
             setShowCasewellCompare(false);
+            fetchPage(filters, page, pageSize, sortKey, sortDir);
+          }}
+        />
+      )}
+      {showCasewellCheck && (
+        <CasewellCheckModal
+          onClose={() => {
+            setShowCasewellCheck(false);
             fetchPage(filters, page, pageSize, sortKey, sortDir);
           }}
         />

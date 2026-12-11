@@ -2675,16 +2675,7 @@ export async function applyCasewellItems(
     try {
       const { rows } = await db.query(
         `SELECT i.hearing_id, i.field, i.casewell_value,
-                CASE i.field
-                  WHEN 'hearing_date' THEN to_char(h.hearing_date, 'YYYY-MM-DD')
-                  WHEN 'hearing_time' THEN to_char(h.hearing_time, 'HH24:MI')
-                  WHEN 'claimant' THEN h.claimant
-                  WHEN 'ssn_last_4' THEN h.ssn_last_4
-                  WHEN 'claim_type' THEN h.claim_type
-                  WHEN 'time_zone' THEN h.time_zone
-                  WHEN 'city' THEN h.city
-                  WHEN 'state' THEN h.state
-                END AS current
+                ${CASEWELL_CHECK_DASH_VALUE} AS current
            FROM casewell_check_items i
            JOIN hearings h ON h.id = i.hearing_id
           WHERE i.id = $1 AND i.kind = 'differs' AND i.status = 'open'`,
@@ -2791,4 +2782,98 @@ export async function confirmCasewellLink(
     item.hearing_id,
   );
   return { ok: true };
+}
+
+export interface CasewellCheckData {
+  /** When the last complete Casewell sweep finished, ISO; null if never. */
+  lastRunAt: string | null;
+  differs: { itemId: number; hearingId: number; claimant: string; hearingDate: string | null; field: string; dashValue: string; casewellValue: string }[];
+  unlinked: { itemId: number; hearingId: number; claimant: string; ssnLast4: string; hearingDate: string | null; candidates: { id: number; via: string; claimantName: string; ssnLast4: string; hearingDate: string | null }[] }[];
+  casewellOnly: { itemId: number; casewellClientId: number; claimantName: string; ssnLast4: string; claimType: string; hearingDate: string | null; hearingTime: string; office: string }[];
+  dismissed: { itemId: number; kind: string; hearingId: number | null; claimant: string; field: string | null; casewellValue: string | null }[];
+}
+
+// The dash column an item compares, formatted the way the sweep compares it.
+const CASEWELL_CHECK_DASH_VALUE = `CASE i.field
+    WHEN 'hearing_date' THEN to_char(h.hearing_date, 'YYYY-MM-DD')
+    WHEN 'hearing_time' THEN to_char(h.hearing_time, 'HH24:MI')
+    WHEN 'claimant' THEN h.claimant
+    WHEN 'ssn_last_4' THEN h.ssn_last_4
+    WHEN 'claim_type' THEN h.claim_type
+    WHEN 'time_zone' THEN h.time_zone
+    WHEN 'city' THEN h.city
+    WHEN 'state' THEN h.state
+  END`;
+
+/**
+ * Everything the Casewell Check modal shows. Reads only stored items plus the
+ * live dash value, never Casewell, so it is fast. A differs item whose dash
+ * value already matches Casewell (fixed by hand since the sweep) is left out.
+ */
+export async function getCasewellCheckData(): Promise<CasewellCheckData> {
+  await requireCasewellCheckAccess();
+  const [runs, differs, unlinked, only, dismissed] = await Promise.all([
+    db.query(`SELECT finished_at FROM casewell_check_runs ORDER BY id DESC LIMIT 1`),
+    db.query(
+      `SELECT * FROM (
+         SELECT i.id AS "itemId", i.hearing_id AS "hearingId", h.claimant,
+                to_char(h.hearing_date, 'YYYY-MM-DD') AS "hearingDate", i.field,
+                COALESCE(TRIM(${CASEWELL_CHECK_DASH_VALUE}), '') AS "dashValue",
+                i.casewell_value AS "casewellValue"
+           FROM casewell_check_items i
+           JOIN hearings h ON h.id = i.hearing_id
+          WHERE i.kind = 'differs' AND i.status = 'open') d
+        WHERE d."dashValue" <> TRIM(d."casewellValue")
+        ORDER BY d."hearingDate" DESC NULLS LAST, d."hearingId", d.field`,
+    ),
+    db.query(
+      `SELECT i.id AS "itemId", i.hearing_id AS "hearingId", h.claimant, h.ssn_last_4 AS "ssnLast4",
+              to_char(h.hearing_date, 'YYYY-MM-DD') AS "hearingDate", i.casewell_value
+         FROM casewell_check_items i
+         JOIN hearings h ON h.id = i.hearing_id
+        WHERE i.kind = 'unlinked' AND i.status = 'open' AND h.casewell_client_id IS NULL
+        ORDER BY h.hearing_date DESC NULLS LAST`,
+    ),
+    db.query(
+      `SELECT id AS "itemId", casewell_client_id AS "casewellClientId", casewell_value
+         FROM casewell_check_items
+        WHERE kind = 'casewell_only' AND status = 'open'
+        ORDER BY casewell_value::json->>'hearingDate'`,
+    ),
+    db.query(
+      `SELECT i.id AS "itemId", i.kind, i.hearing_id AS "hearingId",
+              COALESCE(h.claimant, i.casewell_value::json->>'claimantName', '') AS claimant,
+              i.field, CASE WHEN i.kind = 'differs' THEN i.casewell_value END AS "casewellValue"
+         FROM casewell_check_items i
+         LEFT JOIN hearings h ON h.id = i.hearing_id
+        WHERE i.status = 'dismissed'
+        ORDER BY i.resolved_at DESC`,
+    ),
+  ]);
+  const parse = (v: string | null) => {
+    try {
+      return JSON.parse(v || "null");
+    } catch {
+      return null;
+    }
+  };
+  return {
+    lastRunAt: runs.rows[0]?.finished_at ? new Date(runs.rows[0].finished_at).toISOString() : null,
+    differs: differs.rows,
+    unlinked: unlinked.rows.map(({ casewell_value, ...r }) => ({ ...r, candidates: parse(casewell_value) ?? [] })),
+    casewellOnly: only.rows.map(({ casewell_value, casewellClientId, ...r }) => {
+      const v = parse(casewell_value) ?? {};
+      return {
+        ...r,
+        casewellClientId: Number(casewellClientId),
+        claimantName: v.claimantName ?? "",
+        ssnLast4: v.ssnLast4 ?? "",
+        claimType: v.claimType ?? "",
+        hearingDate: v.hearingDate ?? null,
+        hearingTime: v.hearingTime ?? "",
+        office: v.office ?? "",
+      };
+    }),
+    dismissed: dismissed.rows,
+  };
 }
