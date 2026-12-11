@@ -2633,3 +2633,162 @@ export async function unarchiveHearing(archiveId: number) {
   );
   return { success: true };
 }
+
+// ── Casewell Check review actions ([HSLD-12-ST3]) ────────────────────────
+// Items come from the POC sync cron (src/lib/casewell-check-sync.ts). Every
+// action is gated server-side by the same rule as the compare buttons, so
+// hiding the button is not the only protection. Each item is processed on its
+// own and reported back, so one bad item never blocks the rest. Results are
+// returned as data, not thrown, so they survive production error sanitizing.
+
+export interface CasewellCheckActionResult {
+  applied: number;
+  skipped: { itemId: number; reason: string }[];
+  failed: { itemId: number; reason: string }[];
+}
+
+async function requireCasewellCheckAccess() {
+  const { requireAuth } = await import("@/lib/session");
+  const { canSeeCsvCompare } = await import("@/lib/roles");
+  const session = await requireAuth();
+  if (!canSeeCsvCompare(session.user.role as import("@/lib/roles").UserRole, Number(session.user.id))) {
+    throw new Error("You do not have permission to use the Casewell Check.");
+  }
+  return session;
+}
+
+/**
+ * Apply open `differs` items: each one is written through updateHearing, so
+ * it gets the same access check, activity log entry and side effects as a
+ * manual edit. `expected` is the dash value the reviewer saw for that item;
+ * if the dash has changed since, the item is skipped, not overwritten.
+ */
+export async function applyCasewellItems(
+  items: { itemId: number; expected: string | null }[],
+): Promise<CasewellCheckActionResult> {
+  const session = await requireCasewellCheckAccess();
+  const { applyDecision, toConvertedTimeEst } = await import("@/lib/casewell-check");
+  const result: CasewellCheckActionResult = { applied: 0, skipped: [], failed: [] };
+  const timeChanged = new Set<number>();
+
+  for (const { itemId, expected } of items) {
+    try {
+      const { rows } = await db.query(
+        `SELECT i.hearing_id, i.field, i.casewell_value,
+                CASE i.field
+                  WHEN 'hearing_date' THEN to_char(h.hearing_date, 'YYYY-MM-DD')
+                  WHEN 'hearing_time' THEN to_char(h.hearing_time, 'HH24:MI')
+                  WHEN 'claimant' THEN h.claimant
+                  WHEN 'ssn_last_4' THEN h.ssn_last_4
+                  WHEN 'claim_type' THEN h.claim_type
+                  WHEN 'time_zone' THEN h.time_zone
+                  WHEN 'city' THEN h.city
+                  WHEN 'state' THEN h.state
+                END AS current
+           FROM casewell_check_items i
+           JOIN hearings h ON h.id = i.hearing_id
+          WHERE i.id = $1 AND i.kind = 'differs' AND i.status = 'open'`,
+        [itemId],
+      );
+      const item = rows[0];
+      if (!item) {
+        result.skipped.push({ itemId, reason: "No longer open" });
+        continue;
+      }
+      const decision = applyDecision(item.current, expected, item.casewell_value);
+      if (decision === "changed_since_review") {
+        result.skipped.push({ itemId, reason: "The dashboard value changed since this was reviewed" });
+        continue;
+      }
+      if (decision === "apply") {
+        await updateHearing(item.hearing_id, item.field, item.casewell_value);
+        if (item.field === "hearing_time" || item.field === "time_zone") timeChanged.add(item.hearing_id);
+      }
+      await db.query(
+        `UPDATE casewell_check_items
+            SET status = $2, resolved_at = NOW(), resolved_by = $3
+          WHERE id = $1 AND status = 'open'`,
+        [itemId, decision === "apply" ? "applied" : "resolved", Number(session.user.id)],
+      );
+      if (decision === "apply") result.applied++;
+      else result.skipped.push({ itemId, reason: "Already matches Casewell" });
+    } catch (e) {
+      result.failed.push({ itemId, reason: e instanceof Error ? e.message : "Unexpected error" });
+    }
+  }
+
+  // Same as the edit form: a new time or zone recalculates converted_time_est,
+  // which the dashboard's default sort and the reminder emails read.
+  for (const hearingId of timeChanged) {
+    try {
+      const { rows } = await db.query(
+        `SELECT to_char(hearing_time, 'HH24:MI') AS t, time_zone FROM hearings WHERE id = $1`,
+        [hearingId],
+      );
+      if (rows[0]?.t) {
+        await updateHearing(hearingId, "converted_time_est", toConvertedTimeEst(rows[0].t, rows[0].time_zone || "ET"));
+      }
+    } catch (e) {
+      console.error("[casewell-check] converted_time_est not updated:", e instanceof Error ? e.message : e);
+    }
+  }
+  return result;
+}
+
+/** Dismiss open items; they stay dismissed until Casewell's value changes. */
+export async function dismissCasewellItems(itemIds: number[]): Promise<{ dismissed: number }> {
+  const session = await requireCasewellCheckAccess();
+  const { rowCount } = await db.query(
+    `UPDATE casewell_check_items
+        SET status = 'dismissed', resolved_at = NOW(), resolved_by = $2
+      WHERE id = ANY($1::int[]) AND status = 'open'`,
+    [itemIds, Number(session.user.id)],
+  );
+  return { dismissed: rowCount ?? 0 };
+}
+
+/**
+ * Link an unlinked hearing to one of its item's candidate Casewell clients.
+ * Separate from updateHearing on purpose: casewell_client_id is not in its
+ * ALLOWED_FIELDS, so it can only ever be set to a candidate, never typed in.
+ */
+export async function confirmCasewellLink(
+  itemId: number,
+  casewellClientId: number,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const session = await requireCasewellCheckAccess();
+  const { candidateIds } = await import("@/lib/casewell-check");
+  const { logAction } = await import("@/lib/activity-log");
+
+  const { rows } = await db.query(
+    `SELECT i.hearing_id, i.casewell_value, h.claimant
+       FROM casewell_check_items i
+       JOIN hearings h ON h.id = i.hearing_id
+      WHERE i.id = $1 AND i.kind = 'unlinked' AND i.status = 'open'`,
+    [itemId],
+  );
+  const item = rows[0];
+  if (!item) return { ok: false, reason: "No longer open" };
+  if (!candidateIds(item.casewell_value).includes(casewellClientId)) {
+    return { ok: false, reason: "That Casewell client is not one of this hearing's candidates" };
+  }
+
+  const { rowCount } = await db.query(
+    `UPDATE hearings SET casewell_client_id = $1 WHERE id = $2 AND casewell_client_id IS NULL`,
+    [casewellClientId, item.hearing_id],
+  );
+  if (!rowCount) return { ok: false, reason: "This hearing is already linked" };
+
+  await db.query(
+    `UPDATE casewell_check_items
+        SET status = 'applied', casewell_client_id = $2, resolved_at = NOW(), resolved_by = $3
+      WHERE id = $1`,
+    [itemId, casewellClientId, Number(session.user.id)],
+  );
+  await logAction(
+    "casewell_link_confirmed",
+    `Linked ${item.claimant} to Casewell client #${casewellClientId}`,
+    item.hearing_id,
+  );
+  return { ok: true };
+}

@@ -1,7 +1,7 @@
 // [HSLD-12-ST1] Self-test for the Casewell Check comparison rules (src/lib/casewell-check.ts).
 // Run from the project root: node scripts/casewell-check-selftest.mjs
 import assert from "node:assert/strict";
-const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems } =
+const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, toConvertedTimeEst, candidateIds } =
   await import("../src/lib/casewell-check.ts");
 
 // Office: the three shapes, plus the "don't guess" fallback.
@@ -115,5 +115,16 @@ assert.deepEqual(plan.unlinked.map((x) => [x.hearingId, JSON.parse(x.casewellVal
 ]);
 assert.equal(plan.unlinkedNoCandidate, 1);
 assert.deepEqual(plan.casewellOnly.map((x) => x.casewellClientId), [14]);
+
+// [HSLD-12-ST3] apply helpers.
+assert.equal(applyDecision("Austin", "Austin", "Dallas"), "apply");
+assert.equal(applyDecision(null, "", "Dallas"), "apply");
+assert.equal(applyDecision("Dallas", "Austin", "Dallas"), "already_matches");
+assert.equal(applyDecision("Houston", "Austin", "Dallas"), "changed_since_review");
+assert.equal(toConvertedTimeEst("09:30", "CT"), "10:30:00");
+assert.equal(toConvertedTimeEst("13:00", "ET"), "13:00:00");
+assert.equal(toConvertedTimeEst("22:00", "PT"), "01:00:00");
+assert.deepEqual(candidateIds('[{"id":12},{"id":"13"},{"id":0}]'), [12, 13]);
+assert.deepEqual(candidateIds("not json"), []);
 
 console.log("casewell-check self-test passed");

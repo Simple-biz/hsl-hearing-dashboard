@@ -320,3 +320,41 @@ export function planCheckItems(
   }
   return plan;
 }
+
+/**
+ * [HSLD-12-ST3] Decide whether one differs item can be applied now.
+ * `expected` is the dash value the reviewer saw; `current` is the dash value
+ * now. If the dash changed in between, the item is skipped rather than
+ * overwriting someone's edit (same spirit as the brief_assigned_to guard).
+ */
+export function applyDecision(
+  current: string | null,
+  expected: string | null,
+  casewellValue: string,
+): "apply" | "already_matches" | "changed_since_review" {
+  const cur = clean(current);
+  if (cur === clean(casewellValue)) return "already_matches";
+  if (cur !== clean(expected)) return "changed_since_review";
+  return "apply";
+}
+
+// Same offsets as the dashboard edit form's converted_time_est recalculation
+// (handleEditSave in dashboard-client.tsx), so an apply matches a manual edit.
+const HOURS_BEHIND_ET: Record<string, number> = { ET: 0, CT: 1, MT: 2, PT: 3, HA: 5, MSTA: 2 };
+
+/** Local "HH:MM" + zone to the dash's converted_time_est "HH:MM:00". */
+export function toConvertedTimeEst(time: string, zone: string): string {
+  const [h, m] = clean(time).slice(0, 5).split(":").map(Number);
+  const estH = (h + (HOURS_BEHIND_ET[clean(zone).toUpperCase()] ?? 0)) % 24;
+  return `${String(estH).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}:00`;
+}
+
+/** Casewell client ids an unlinked item offers (its candidates). */
+export function candidateIds(casewellValue: string | null): number[] {
+  try {
+    const list = JSON.parse(casewellValue || "[]");
+    return Array.isArray(list) ? list.map((c) => Number(c?.id)).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+  } catch {
+    return [];
+  }
+}
