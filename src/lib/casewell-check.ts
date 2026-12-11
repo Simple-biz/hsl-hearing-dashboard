@@ -358,3 +358,55 @@ export function candidateIds(casewellValue: string | null): number[] {
     return [];
   }
 }
+
+/**
+ * [HSLD-12-ST4] The hearings row for a Casewell-only item (its stored JSON).
+ * Uses Casewell's real time and zone when the dash knows the zone (ET/CT/MT/PT);
+ * otherwise the 00:00 / ET placeholder [HSLD-08-ST4] used, since hearing_time
+ * and time_zone are NOT NULL. Returns null when name or date is missing.
+ */
+export function casewellOnlyToHearing(casewellValue: string | null): {
+  fields: {
+    claimant: string;
+    ssn_last_4: string | null;
+    claim_type: string | null;
+    hearing_date: string;
+    hearing_time: string;
+    time_zone: string;
+    converted_time_est: string;
+    city: string | null;
+    state: string | null;
+  };
+  placeholderTime: boolean;
+} | null {
+  let v: Record<string, string | null>;
+  try {
+    v = JSON.parse(casewellValue || "{}");
+  } catch {
+    return null;
+  }
+  const claimant = clean(v.claimantName);
+  const date = clean(v.hearingDate);
+  if (!claimant || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+
+  const t = parseCasewellTime(clean(v.hearingTime));
+  const zone = (clean(v.hearingTimezone) || t?.zone || "").toUpperCase();
+  const known = !!t && SHARED_TIME_ZONES.has(zone);
+  const time = known ? t.time : "00:00";
+  const tz = known ? zone : "ET";
+  const office = clean(v.office) ? splitOffice(clean(v.office)) : null;
+  return {
+    fields: {
+      claimant,
+      ssn_last_4: last4(v.ssnLast4) || null,
+      claim_type: clean(v.claimType) ? mapClaimType(clean(v.claimType)) : null,
+      hearing_date: date,
+      hearing_time: time,
+      time_zone: tz,
+      converted_time_est: toConvertedTimeEst(time, tz),
+      city: office?.city || null,
+      state: office?.state || null,
+    },
+    placeholderTime: !known,
+  };
+}

@@ -1,7 +1,7 @@
 // [HSLD-12-ST1] Self-test for the Casewell Check comparison rules (src/lib/casewell-check.ts).
 // Run from the project root: node scripts/casewell-check-selftest.mjs
 import assert from "node:assert/strict";
-const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, toConvertedTimeEst, candidateIds } =
+const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, toConvertedTimeEst, candidateIds, casewellOnlyToHearing } =
   await import("../src/lib/casewell-check.ts");
 
 // Office: the three shapes, plus the "don't guess" fallback.
@@ -126,5 +126,20 @@ assert.equal(toConvertedTimeEst("13:00", "ET"), "13:00:00");
 assert.equal(toConvertedTimeEst("22:00", "PT"), "01:00:00");
 assert.deepEqual(candidateIds('[{"id":12},{"id":"13"},{"id":0}]'), [12, 13]);
 assert.deepEqual(candidateIds("not json"), []);
+
+// [HSLD-12-ST4] Casewell-only item to a hearings row.
+const only = (o) => JSON.stringify({ claimantName: "Ann Lee", ssnLast4: "42", claimType: "T2, T16", hearingDate: "2027-02-01",
+  hearingTime: "9:30 AM CT", hearingTimezone: "CT", office: "Dallas, TX (North)", ...o });
+assert.deepEqual(casewellOnlyToHearing(only({})), {
+  fields: { claimant: "Ann Lee", ssn_last_4: "0042", claim_type: "Concurrent", hearing_date: "2027-02-01",
+    hearing_time: "09:30", time_zone: "CT", converted_time_est: "10:30:00", city: "Dallas", state: "TX" },
+  placeholderTime: false,
+});
+const noTime = casewellOnlyToHearing(only({ hearingTime: "", office: "" }));
+assert.deepEqual([noTime.fields.hearing_time, noTime.fields.time_zone, noTime.fields.city, noTime.placeholderTime], ["00:00", "ET", null, true]);
+assert.equal(casewellOnlyToHearing(only({ hearingTime: "9:30 AM AKT", hearingTimezone: "AKT" })).placeholderTime, true);
+assert.equal(casewellOnlyToHearing(only({ hearingDate: null })), null);
+assert.equal(casewellOnlyToHearing(only({ claimantName: "" })), null);
+assert.equal(casewellOnlyToHearing("not json"), null);
 
 console.log("casewell-check self-test passed");

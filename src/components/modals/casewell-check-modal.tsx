@@ -10,6 +10,7 @@ import {
   confirmCasewellLink,
   dismissCasewellItems,
   getCasewellCheckData,
+  importCasewellOnlyItems,
   type CasewellCheckData,
 } from "@/app/(dashboard)/actions";
 
@@ -25,8 +26,10 @@ const APPLY_BATCH = 100;
 interface ActionOutcome {
   applied: number;
   dismissed: number;
+  added: number;
   skipped: Record<string, number>; // reason -> count
   failed: Record<string, number>;
+  notes: Record<string, number>;
 }
 
 // Differs field filter. "office" = city and state together, the usual fill.
@@ -149,7 +152,7 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
   };
 
   const runAction = async (work: (o: ActionOutcome) => Promise<void>) => {
-    const o: ActionOutcome = { applied: 0, dismissed: 0, skipped: {}, failed: {} };
+    const o: ActionOutcome = { applied: 0, dismissed: 0, added: 0, skipped: {}, failed: {}, notes: {} };
     setOutcome(null);
     try {
       await work(o);
@@ -178,6 +181,23 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
         o.applied += res.applied;
         tally(o.skipped, res.skipped);
         tally(o.failed, res.failed);
+      }
+    });
+  };
+
+  const handleAdd = () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    if (!confirm(`Add ${plural(ids.length, "hearing")} from Casewell to the dashboard?`)) return;
+    setBusy("Adding...");
+    runAction(async (o) => {
+      for (let i = 0; i < ids.length; i += APPLY_BATCH) {
+        setBusy(`Adding ${Math.min(i + APPLY_BATCH, ids.length).toLocaleString()} of ${ids.length.toLocaleString()}...`);
+        const res = await importCasewellOnlyItems(ids.slice(i, i + APPLY_BATCH));
+        o.added += res.applied;
+        tally(o.skipped, res.skipped);
+        tally(o.failed, res.failed);
+        tally(o.notes, res.notes ?? []);
       }
     });
   };
@@ -385,6 +405,11 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
               Apply selected
             </Button>
           )}
+          {activeTab === "casewellOnly" && (
+            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleAdd}>
+              Add selected to dashboard
+            </Button>
+          )}
           {activeTab !== "dismissed" && (
             <Button size="sm" variant="outline" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleDismiss}>
               Dismiss selected
@@ -480,7 +505,12 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
             >
               {outcome.dismissed > 0
                 ? `Dismissed ${outcome.dismissed.toLocaleString()}.`
-                : `Applied ${outcome.applied.toLocaleString()}.`}
+                : outcome.added > 0
+                  ? `Added ${outcome.added.toLocaleString()} to the dashboard.`
+                  : `Applied ${outcome.applied.toLocaleString()}.`}
+              {Object.entries(outcome.notes).map(([reason, n]) => (
+                <p key={`n${reason}`} className="text-xs mt-1">Note for {n.toLocaleString()}: {reason}</p>
+              ))}
               {Object.entries(outcome.skipped).map(([reason, n]) => (
                 <p key={`s${reason}`} className="text-xs mt-1">Skipped {n.toLocaleString()}: {reason}</p>
               ))}

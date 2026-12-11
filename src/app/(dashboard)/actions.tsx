@@ -2645,6 +2645,8 @@ export interface CasewellCheckActionResult {
   applied: number;
   skipped: { itemId: number; reason: string }[];
   failed: { itemId: number; reason: string }[];
+  /** Done, with something the reviewer should know (e.g. placeholder time). */
+  notes?: { itemId: number; reason: string }[];
 }
 
 async function requireCasewellCheckAccess() {
@@ -2876,4 +2878,84 @@ export async function getCasewellCheckData(): Promise<CasewellCheckData> {
     }),
     dismissed: dismissed.rows,
   };
+}
+
+/**
+ * [HSLD-12-ST4] Add Casewell-only hearings to the dashboard, with
+ * casewell_client_id set from the start. Same insert as the spreadsheet
+ * import (/api/import/insert): INSERT into hearings, seed rep docs status,
+ * log hearing_created. Each item is claimed first (open -> applied in one
+ * statement), so a double click or a second reviewer cannot add it twice;
+ * a client that already has a dash hearing on that date, active or
+ * archived, is refused.
+ */
+export async function importCasewellOnlyItems(itemIds: number[]): Promise<CasewellCheckActionResult> {
+  const session = await requireCasewellCheckAccess();
+  const { casewellOnlyToHearing } = await import("@/lib/casewell-check");
+  const { logAction } = await import("@/lib/activity-log");
+  const { syncRepDocsStatusForHearingIds } = await import("@/lib/rep-docs-decision-sync");
+  const result: CasewellCheckActionResult = { applied: 0, skipped: [], failed: [], notes: [] };
+  const userId = Number(session.user.id);
+
+  for (const itemId of itemIds) {
+    // Claim the item; nothing else can add it while it is not open.
+    const { rows: claimed } = await db.query(
+      `UPDATE casewell_check_items
+          SET status = 'applied', resolved_at = NOW(), resolved_by = $2
+        WHERE id = $1 AND kind = 'casewell_only' AND status = 'open'
+        RETURNING casewell_client_id, casewell_value`,
+      [itemId, userId],
+    );
+    const item = claimed[0];
+    if (!item) {
+      result.skipped.push({ itemId, reason: "No longer open" });
+      continue;
+    }
+    const reopen = () =>
+      db.query(
+        `UPDATE casewell_check_items SET status = 'open', resolved_at = NULL, resolved_by = NULL WHERE id = $1`,
+        [itemId],
+      );
+    try {
+      const row = casewellOnlyToHearing(item.casewell_value);
+      if (!row) {
+        await reopen();
+        result.skipped.push({ itemId, reason: "Casewell has no name or hearing date for this client" });
+        continue;
+      }
+      const { rows: existing } = await db.query(
+        `SELECT 1 FROM hearings WHERE casewell_client_id = $1 AND hearing_date = $2::date
+         UNION ALL
+         SELECT 1 FROM archived_hearings WHERE casewell_client_id = $1 AND hearing_date::text = $2::text
+         LIMIT 1`,
+        [item.casewell_client_id, row.fields.hearing_date],
+      );
+      if (existing.length) {
+        await db.query(`UPDATE casewell_check_items SET status = 'resolved' WHERE id = $1`, [itemId]);
+        result.skipped.push({ itemId, reason: "This client already has a dashboard hearing on that date" });
+        continue;
+      }
+      const f = row.fields;
+      const { rows: inserted } = await db.query(
+        `INSERT INTO hearings (claimant, ssn_last_4, claim_type, hearing_date, hearing_time, time_zone,
+                               converted_time_est, city, state, casewell_client_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id`,
+        [f.claimant, f.ssn_last_4, f.claim_type, f.hearing_date, f.hearing_time, f.time_zone,
+         f.converted_time_est, f.city, f.state, item.casewell_client_id],
+      );
+      const hearingId = inserted[0].id as number;
+      await syncRepDocsStatusForHearingIds([hearingId]);
+      await db.query(`UPDATE casewell_check_items SET hearing_id = $2 WHERE id = $1`, [itemId, hearingId]);
+      await logAction("hearing_created", `Added ${f.claimant} from the Casewell Check`, hearingId);
+      result.applied++;
+      if (row.placeholderTime) {
+        result.notes!.push({ itemId, reason: "Casewell had no time with a time zone the dashboard uses, so the 00:00 ET placeholder was set" });
+      }
+    } catch (e) {
+      await reopen().catch(() => {});
+      result.failed.push({ itemId, reason: e instanceof Error ? e.message : "Unexpected error" });
+    }
+  }
+  return result;
 }
