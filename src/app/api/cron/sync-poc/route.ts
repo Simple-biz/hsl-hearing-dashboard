@@ -5,6 +5,8 @@ import {
   fetchClientAssigneePage,
   isCasewellConfigured,
 } from "@/lib/casewell";
+import type { CasewellClientForPlan } from "@/lib/casewell-check";
+import { syncCasewellCheckItems, type CheckSyncSummary } from "@/lib/casewell-check-sync";
 
 // ~120 pages at ~2s each is ~4 minutes. Fluid compute is on for this
 // project, which allows up to 800s on Pro.
@@ -28,6 +30,12 @@ const TIME_BUDGET_MS = 700_000;
  * written; poc_synced_at marks when that happened. Hearings with no
  * casewell_client_id, or whose client has moved past the Hearing level, keep
  * their last value.
+ *
+ * Casewell Check ([HSLD-12-ST2]): after the POC update, the same sweep's
+ * clients are compared with the dash and written to casewell_check_items
+ * (see casewell-check-sync.ts). Only after a complete sweep: on a partial
+ * list a client would look missing. A failure there is logged by message only
+ * and never affects the POC update, which has already run.
  *
  * Why a full sweep and not incremental: Casewell's last_change_date is the
  * SSA status date, not a record-edit date, and its updated_at is shared by
@@ -64,6 +72,8 @@ export async function GET(request: Request) {
 
   // Casewell client id -> assignee name (null = unassigned in Casewell)
   const assignees = new Map<number, string | null>();
+  // Same sweep, the fields the Casewell Check compares. PHI: memory only.
+  const checkClients = new Map<number, CasewellClientForPlan>();
   let cursor: string | null = null;
   let pages = 0;
   let skipped = 0;
@@ -78,7 +88,10 @@ export async function GET(request: Request) {
       });
       pages++;
       skipped += page.skipped;
-      for (const c of page.items) assignees.set(c.casewellClientId, c.assignedUserName);
+      for (const c of page.items) {
+        assignees.set(c.casewellClientId, c.assignedUserName);
+        checkClients.set(c.casewellClientId, { id: c.casewellClientId, ...c.check });
+      }
       cursor = page.nextCursor;
       if (!cursor) {
         complete = true;
@@ -116,12 +129,26 @@ export async function GET(request: Request) {
     [ids, names],
   );
 
+  let check: CheckSyncSummary | { error: string } | null = null;
+  if (complete) {
+    try {
+      check = await syncCasewellCheckItems([...checkClients.values()]);
+    } catch (error) {
+      console.error(
+        "[sync-poc] Casewell Check items not written:",
+        error instanceof Error ? error.message : "unexpected error",
+      );
+      check = { error: "Casewell Check items not written" };
+    }
+  }
+
   return NextResponse.json({
     complete,
     pages,
     casewellClients: assignees.size,
     skipped,
     updated: rowCount ?? 0,
+    check,
     seconds: Math.round((Date.now() - started) / 1000),
   });
 }

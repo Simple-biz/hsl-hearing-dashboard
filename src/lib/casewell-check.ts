@@ -63,6 +63,12 @@ export const nameKey = (s: string) =>
 // Only codes both systems use. Dash MSTA/HA and Casewell AT/AKT/HT are not
 // compared until Ems confirms how they map.
 const SHARED_TIME_ZONES = new Set(["ET", "CT", "MT", "PT"]);
+// Minutes behind ET. Exact all year: these four change for DST on the same day.
+const MINUTES_BEHIND_ET: Record<string, number> = { ET: 0, CT: 60, MT: 120, PT: 180 };
+const etMinutes = (hhmm: string, zone: string) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h * 60 + m + MINUTES_BEHIND_ET[zone] + 1440) % 1440;
+};
 
 /** Casewell "9:30 AM ET" to { time: "09:30", zone: "ET" }; null if not that shape. */
 export function parseCasewellTime(text: string): { time: string; zone: string } | null {
@@ -144,11 +150,19 @@ export function compareHearing(
 
   const t = parseCasewellTime(cw.hearingTime);
   if (t) {
-    propose("hearing_time", clean(dash.hearing_time).slice(0, 5), t.time);
+    const dashTime = clean(dash.hearing_time).slice(0, 5);
     const zone = clean(cw.hearingTimezone).toUpperCase() || t.zone;
     const dashZone = clean(dash.time_zone).toUpperCase();
-    if (SHARED_TIME_ZONES.has(zone) && (!dashZone || SHARED_TIME_ZONES.has(dashZone))) {
-      propose("time_zone", dashZone, zone);
+    // Casewell keeps local time + local zone; many dash rows keep the same
+    // moment in ET ("10:30 ET" vs "9:30 CT"). Same moment is not a difference.
+    const sameMoment =
+      dashTime !== "00:00" && SHARED_TIME_ZONES.has(zone) && SHARED_TIME_ZONES.has(dashZone) &&
+      etMinutes(dashTime, dashZone) === etMinutes(t.time, zone);
+    if (!sameMoment) {
+      propose("hearing_time", dashTime, t.time);
+      if (SHARED_TIME_ZONES.has(zone) && (!dashZone || SHARED_TIME_ZONES.has(dashZone))) {
+        propose("time_zone", dashZone, zone);
+      }
     }
   }
 
@@ -177,4 +191,132 @@ export function latestHearingIds(
     if (!cur || date > cur.date || (date === cur.date && h.id > cur.id)) best.set(key, { id: h.id, date });
   }
   return new Set([...best.values()].map((b) => b.id));
+}
+
+/** A dash hearing as the sweep reads it: the compared columns plus its link. */
+export interface DashHearingForPlan extends DashHearingForCheck {
+  casewell_client_id: number | string | null;
+  legacy_id: number | string | null; // Chronicle id from chronicle_link
+}
+
+/** A Casewell client from the sweep, with what the unlinked search needs. */
+export interface CasewellClientForPlan extends CasewellClientForCheck {
+  id: number;
+  legacyClientId: number | null;
+  lastName: string;
+}
+
+export interface CheckPlan {
+  /** Hearings whose client was in the sweep: their differs items are authoritative. */
+  comparedHearingIds: number[];
+  differs: { hearingId: number; casewellClientId: number; field: string; casewellValue: string }[];
+  /** Unlinked hearings with at least one candidate client. */
+  unlinked: { hearingId: number; casewellValue: string }[];
+  /** Unlinked hearings with no candidate in the sweep (counted only). */
+  unlinkedNoCandidate: number;
+  casewellOnly: { casewellClientId: number; casewellValue: string }[];
+}
+
+const last4 = (s: string | null | undefined) => {
+  const v = clean(s);
+  return /^\d{1,4}$/.test(v) && Number(v) > 0 ? v.padStart(4, "0") : "";
+};
+
+/**
+ * Turn one complete sweep into Casewell Check items. `archivedClientIds` are
+ * clients linked only through archived hearings, which never count as
+ * Casewell-only (the old Compare's "archived" tab).
+ *
+ * - differs: every linked hearing whose client was swept, via compareHearing.
+ * - unlinked: up to three candidates, by Chronicle id, then full name + last 4,
+ *   then last name + last 4 (the backfill's tiers, plus a looser third).
+ * - casewell_only: a swept client with a hearing date that no dash hearing
+ *   (active or archived) is linked to and no unlinked hearing names as a
+ *   candidate, the old Compare's "new" tab.
+ */
+export function planCheckItems(
+  clients: CasewellClientForPlan[],
+  hearings: DashHearingForPlan[],
+  archivedClientIds: Set<number>,
+): CheckPlan {
+  const byId = new Map(clients.map((c) => [c.id, c]));
+  const plan: CheckPlan = { comparedHearingIds: [], differs: [], unlinked: [], unlinkedNoCandidate: 0, casewellOnly: [] };
+
+  const latest = latestHearingIds(hearings);
+  const linkedClients = new Set<number>(archivedClientIds);
+  const unlinked: DashHearingForPlan[] = [];
+  for (const h of hearings) {
+    if (h.casewell_client_id == null) {
+      unlinked.push(h);
+      continue;
+    }
+    const cid = Number(h.casewell_client_id);
+    linkedClients.add(cid);
+    const cw = byId.get(cid);
+    if (!cw) continue; // client not at Hearing level now: nothing to compare against
+    plan.comparedHearingIds.push(h.id);
+    for (const p of compareHearing(h, cw, latest.has(h.id))) {
+      plan.differs.push({ hearingId: h.id, casewellClientId: cid, field: p.field, casewellValue: p.casewellValue });
+    }
+  }
+
+  if (unlinked.length) {
+    const byLegacy = new Map<number, CasewellClientForPlan>();
+    const byName = new Map<string, CasewellClientForPlan[]>();
+    const byLast = new Map<string, CasewellClientForPlan[]>();
+    const push = (m: Map<string, CasewellClientForPlan[]>, k: string, c: CasewellClientForPlan) => {
+      if (!k) return;
+      const list = m.get(k);
+      if (list) list.push(c);
+      else m.set(k, [c]);
+    };
+    for (const c of clients) {
+      if (c.legacyClientId) byLegacy.set(c.legacyClientId, c);
+      const s = last4(c.ssnLast4);
+      if (!s) continue;
+      push(byName, `${nameKey(c.claimantName)}|${s}`, c);
+      // Casewell's last name, as letters only; matched against every dash name token
+      // below, so "First Last" and "Last, First" both match.
+      if (nameKey(c.lastName)) push(byLast, `${nameKey(c.lastName)}|${s}`, c);
+    }
+    const claimed = new Set<number>();
+    for (const h of unlinked) {
+      const found: { c: CasewellClientForPlan; via: string }[] = [];
+      const add = (c: CasewellClientForPlan | undefined, via: string) => {
+        if (c && found.length < 3 && !found.some((f) => f.c.id === c.id)) found.push({ c, via });
+      };
+      if (h.legacy_id != null) add(byLegacy.get(Number(h.legacy_id)), "chronicle");
+      const s = last4(h.ssn_last_4);
+      if (s) {
+        for (const c of byName.get(`${nameKey(clean(h.claimant))}|${s}`) ?? []) add(c, "name_last4");
+        for (const token of nameKey(clean(h.claimant)).split(" ")) {
+          for (const c of byLast.get(`${token}|${s}`) ?? []) add(c, "last_name_last4");
+        }
+      }
+      if (!found.length) {
+        plan.unlinkedNoCandidate++;
+        continue;
+      }
+      for (const f of found) claimed.add(f.c.id);
+      plan.unlinked.push({
+        hearingId: h.id,
+        casewellValue: JSON.stringify(found.map(({ c, via }) => ({
+          id: c.id, via, claimantName: c.claimantName, ssnLast4: c.ssnLast4, hearingDate: c.hearingScheduleDate,
+        }))),
+      });
+    }
+    for (const id of claimed) linkedClients.add(id);
+  }
+
+  for (const c of clients) {
+    if (!c.hearingScheduleDate || linkedClients.has(c.id)) continue;
+    plan.casewellOnly.push({
+      casewellClientId: c.id,
+      casewellValue: JSON.stringify({
+        claimantName: c.claimantName, ssnLast4: c.ssnLast4, claimType: c.claimType,
+        hearingDate: c.hearingScheduleDate, hearingTime: c.hearingTime, hearingTimezone: c.hearingTimezone, office: c.office,
+      }),
+    });
+  }
+  return plan;
 }

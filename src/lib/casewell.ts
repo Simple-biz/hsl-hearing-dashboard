@@ -42,10 +42,27 @@ export class CasewellApiError extends Error {
   }
 }
 
-/** The two fields the POC sync reads from a ClientListItem. */
+/**
+ * What the POC sync reads from a ClientListItem: the assignee, plus the
+ * fields the Casewell Check compares ([HSLD-12-ST2]), from the same page so
+ * the check costs no extra API calls. PHI: keep in memory only, never log.
+ */
 export interface CasewellClientAssignee {
   casewellClientId: number;
   assignedUserName: string | null;
+  check: CasewellClientCheckFields;
+}
+
+export interface CasewellClientCheckFields {
+  legacyClientId: number | null;
+  claimantName: string;
+  lastName: string;
+  ssnLast4: string;
+  claimType: string;
+  hearingScheduleDate: string | null; // YYYY-MM-DD
+  hearingTime: string;
+  hearingTimezone: string | null;
+  office: string;
 }
 
 export interface CasewellAssigneePage {
@@ -190,20 +207,33 @@ export async function fetchClientAssigneePage({
   }
   const page = json as { items: unknown[]; next_cursor?: unknown };
 
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const items: CasewellClientAssignee[] = [];
   let skipped = 0;
   for (const raw of page.items) {
-    const row = raw as { id?: unknown; assigned_user_name?: unknown };
+    const row = raw as Record<string, unknown>;
     const id = Number(row?.id);
     if (!Number.isSafeInteger(id) || id <= 0) {
       skipped++;
       continue;
     }
-    const name =
-      typeof row.assigned_user_name === "string" && row.assigned_user_name.trim()
-        ? row.assigned_user_name.trim()
-        : null;
-    items.push({ casewellClientId: id, assignedUserName: name });
+    const legacy = Number(row.legacy_client_id);
+    const date = str(row.hearing_schedule_date).slice(0, 10);
+    items.push({
+      casewellClientId: id,
+      assignedUserName: str(row.assigned_user_name) || null,
+      check: {
+        legacyClientId: Number.isSafeInteger(legacy) && legacy > 0 ? legacy : null,
+        claimantName: str(row.claimant_name) || `${str(row.first_name)} ${str(row.last_name)}`.trim(),
+        lastName: str(row.last_name),
+        ssnLast4: str(row.ssn_last4),
+        claimType: str(row.claim_type),
+        hearingScheduleDate: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+        hearingTime: str(row.hearing_time),
+        hearingTimezone: str(row.hearing_timezone) || null,
+        office: str(row.office),
+      },
+    });
   }
 
   const next = typeof page.next_cursor === "string" && page.next_cursor ? page.next_cursor : null;
