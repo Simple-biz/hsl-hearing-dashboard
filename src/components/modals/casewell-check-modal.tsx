@@ -3,8 +3,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, X as XIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
+  applyCasewellItems,
+  confirmCasewellLink,
+  dismissCasewellItems,
   getCasewellCheckData,
   type CasewellCheckData,
 } from "@/app/(dashboard)/actions";
@@ -14,6 +18,27 @@ type CheckTab = "differs" | "unlinked" | "casewellOnly" | "dismissed";
 // Rendering ~10k table rows at once freezes the browser; search narrows it.
 // shortcut: first 500 rows only, add paging if reviewers need to scroll past that.
 const ROW_LIMIT = 500;
+// Applies go through updateHearing one field at a time; batches keep each
+// server call well inside the function time limit and let the modal show progress.
+const APPLY_BATCH = 100;
+
+interface ActionOutcome {
+  applied: number;
+  dismissed: number;
+  skipped: Record<string, number>; // reason -> count
+  failed: Record<string, number>;
+}
+
+// Differs field filter. "office" = city and state together, the usual fill.
+const FIELD_FILTERS: { value: string; label: string; fields: string[] }[] = [
+  { value: "", label: "All fields", fields: [] },
+  { value: "office", label: "City + State", fields: ["city", "state"] },
+  { value: "time", label: "Time + Time Zone", fields: ["hearing_time", "time_zone"] },
+  { value: "hearing_date", label: "Hearing Date", fields: ["hearing_date"] },
+  { value: "ssn_last_4", label: "SSN", fields: ["ssn_last_4"] },
+  { value: "claim_type", label: "Claim Type", fields: ["claim_type"] },
+  { value: "claimant", label: "Claimant", fields: ["claimant"] },
+];
 
 const FIELD_LABELS: Record<string, string> = {
   claimant: "Claimant",
@@ -70,6 +95,9 @@ function timeAgo(iso: string | null): string {
   return `${Math.round(hours / 24)} days ago`;
 }
 
+const plural = (n: number, word: string) =>
+  `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+
 const Th = ({ children }: { children?: React.ReactNode }) => (
   <th className="px-3 py-1.5 text-left font-semibold">{children}</th>
 );
@@ -80,9 +108,12 @@ const empty = (v: string | null | undefined) =>
   v ? v : <span className="text-muted-foreground italic">(blank)</span>;
 
 // [HSLD-12a] Casewell Check: shows the review items the POC sync cron writes
-// (casewell_check_items) next to the dashboard's live values. Read-only in
-// this step; apply / dismiss / link come in [HSLD-12a-ST2]. Never calls
+// (casewell_check_items) next to the dashboard's live values. Never calls
 // Casewell itself, which is why it opens fast and says how fresh its data is.
+// Nothing changes without a reviewer's click: Apply writes Casewell's values
+// through updateHearing ([HSLD-12-ST3]), Dismiss hides an item until
+// Casewell's value changes, Link sets the hearing's Casewell id to one of its
+// candidates. Buttons are disabled while an action runs.
 export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
   const [data, setData] = useState<CasewellCheckData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,12 +124,96 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
     casewellOnly: "",
     dismissed: "",
   });
+  const [fieldFilter, setFieldFilter] = useState("");
+  const [blankOnly, setBlankOnly] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState<string | null>(null); // progress text while an action runs
+  const [outcome, setOutcome] = useState<ActionOutcome | null>(null);
 
-  useEffect(() => {
+  const load = () =>
     getCasewellCheckData()
       .then(setData)
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load the Casewell Check"));
+
+  useEffect(() => {
+    load();
   }, []);
+
+  const switchTab = (tab: CheckTab) => {
+    setActiveTab(tab);
+    setSelected(new Set());
+  };
+
+  const tally = (into: Record<string, number>, list: { reason: string }[]) => {
+    for (const { reason } of list) into[reason] = (into[reason] ?? 0) + 1;
+  };
+
+  const runAction = async (work: (o: ActionOutcome) => Promise<void>) => {
+    const o: ActionOutcome = { applied: 0, dismissed: 0, skipped: {}, failed: {} };
+    setOutcome(null);
+    try {
+      await work(o);
+    } catch (e) {
+      tally(o.failed, [{ reason: e instanceof Error ? e.message : "Unexpected error" }]);
+    }
+    setOutcome(o);
+    setSelected(new Set());
+    await load();
+    setBusy(null);
+  };
+
+  const handleApply = () => {
+    if (!data) return;
+    const rows = data.differs.filter((r) => selected.has(r.itemId));
+    if (!rows.length) return;
+    const hearings = new Set(rows.map((r) => r.hearingId)).size;
+    if (!confirm(`Apply Casewell's value to ${plural(rows.length, "field")} on ${plural(hearings, "hearing")}? Each change is logged like a manual edit.`)) return;
+    setBusy("Applying...");
+    runAction(async (o) => {
+      for (let i = 0; i < rows.length; i += APPLY_BATCH) {
+        setBusy(`Applying ${Math.min(i + APPLY_BATCH, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}...`);
+        const res = await applyCasewellItems(
+          rows.slice(i, i + APPLY_BATCH).map((r) => ({ itemId: r.itemId, expected: r.dashValue })),
+        );
+        o.applied += res.applied;
+        tally(o.skipped, res.skipped);
+        tally(o.failed, res.failed);
+      }
+    });
+  };
+
+  const handleDismiss = () => {
+    const ids = [...selected];
+    if (!ids.length) return;
+    if (!confirm(`Dismiss ${plural(ids.length, "item")}? They stay hidden until Casewell's value changes.`)) return;
+    setBusy("Dismissing...");
+    runAction(async (o) => {
+      o.dismissed = (await dismissCasewellItems(ids)).dismissed;
+    });
+  };
+
+  const handleLink = (itemId: number, clientId: number, name: string) => {
+    if (!confirm(`Link this hearing to Casewell client ${name} (#${clientId})?`)) return;
+    setBusy("Linking...");
+    runAction(async (o) => {
+      const res = await confirmCasewellLink(itemId, clientId);
+      if (res.ok) o.applied = 1;
+      else tally(o.skipped, [{ reason: res.reason }]);
+    });
+  };
+
+  const toggle = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const box = (id: number) => (
+    <Td className="w-6">
+      <input type="checkbox" checked={selected.has(id)} disabled={!!busy} onChange={() => toggle(id)} />
+    </Td>
+  );
 
   const q = search[activeTab].toLowerCase();
   const has = (...vals: (string | number | null | undefined)[]) =>
@@ -107,19 +222,26 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
   const renderTable = () => {
     if (!data) return null;
     let total = 0;
+    let filteredIds: number[] = [];
     let header: React.ReactNode = null;
     let rows: React.ReactNode[] = [];
 
     if (activeTab === "differs") {
-      const list = data.differs.filter((r) =>
-        has(r.claimant, FIELD_LABELS[r.field] ?? r.field, r.dashValue, r.casewellValue, r.hearingDate),
+      const fields = FIELD_FILTERS.find((f) => f.value === fieldFilter)?.fields ?? [];
+      const list = data.differs.filter(
+        (r) =>
+          (!fields.length || fields.includes(r.field)) &&
+          (!blankOnly || r.dashValue === "" || (r.field === "hearing_time" && r.dashValue === "00:00")) &&
+          has(r.claimant, FIELD_LABELS[r.field] ?? r.field, r.dashValue, r.casewellValue, r.hearingDate),
       );
       total = list.length;
+      filteredIds = list.map((r) => r.itemId);
       header = (
-        <tr><Th>Claimant</Th><Th>Hearing Date</Th><Th>Field</Th><Th>Dashboard</Th><Th>Casewell</Th></tr>
+        <tr><Th /><Th>Claimant</Th><Th>Hearing Date</Th><Th>Field</Th><Th>Dashboard</Th><Th>Casewell</Th></tr>
       );
       rows = list.slice(0, ROW_LIMIT).map((r) => (
         <tr key={r.itemId} className="hover:bg-muted/30">
+          {box(r.itemId)}
           <Td>{r.claimant}</Td>
           <Td>{r.hearingDate}</Td>
           <Td>{FIELD_LABELS[r.field] ?? r.field}</Td>
@@ -132,22 +254,35 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
         has(r.claimant, r.ssnLast4, r.hearingDate, ...r.candidates.map((c) => c.claimantName)),
       );
       total = list.length;
+      filteredIds = list.map((r) => r.itemId);
       header = (
-        <tr><Th>Claimant</Th><Th>SSN</Th><Th>Hearing Date</Th><Th>Possible Casewell Matches</Th></tr>
+        <tr><Th /><Th>Claimant</Th><Th>SSN</Th><Th>Hearing Date</Th><Th>Possible Casewell Matches</Th></tr>
       );
       rows = list.slice(0, ROW_LIMIT).map((r) => (
         <tr key={r.itemId} className="hover:bg-muted/30 align-top">
+          {box(r.itemId)}
           <Td>{r.claimant}</Td>
           <Td>{r.ssnLast4}</Td>
           <Td>{r.hearingDate}</Td>
           <Td>
-            <ul className="space-y-0.5">
+            <ul className="space-y-1">
               {r.candidates.map((c) => (
-                <li key={c.id}>
-                  {c.claimantName} · {c.ssnLast4}
-                  {c.hearingDate ? ` · ${c.hearingDate}` : ""}
-                  <span className="text-muted-foreground">
-                    {" "}({c.via === "chronicle" ? "Chronicle id" : c.via === "name_last4" ? "name + SSN" : "last name + SSN"})
+                <li key={c.id} className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-5 px-1.5 text-[10px]"
+                    disabled={!!busy}
+                    onClick={() => handleLink(r.itemId, c.id, c.claimantName)}
+                  >
+                    Link
+                  </Button>
+                  <span>
+                    {c.claimantName} · {c.ssnLast4}
+                    {c.hearingDate ? ` · ${c.hearingDate}` : ""}
+                    <span className="text-muted-foreground">
+                      {" "}({c.via === "chronicle" ? "Chronicle id" : c.via === "name_last4" ? "name + SSN" : "last name + SSN"})
+                    </span>
                   </span>
                 </li>
               ))}
@@ -160,11 +295,13 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
         has(r.claimantName, r.ssnLast4, r.hearingDate, r.office, r.claimType),
       );
       total = list.length;
+      filteredIds = list.map((r) => r.itemId);
       header = (
-        <tr><Th>Claimant</Th><Th>SSN</Th><Th>Claim Type</Th><Th>Hearing Date</Th><Th>Time</Th><Th>Office</Th></tr>
+        <tr><Th /><Th>Claimant</Th><Th>SSN</Th><Th>Claim Type</Th><Th>Hearing Date</Th><Th>Time</Th><Th>Office</Th></tr>
       );
       rows = list.slice(0, ROW_LIMIT).map((r) => (
         <tr key={r.itemId} className="hover:bg-muted/30">
+          {box(r.itemId)}
           <Td>{r.claimantName}</Td>
           <Td>{r.ssnLast4}</Td>
           <Td>{r.claimType}</Td>
@@ -194,20 +331,75 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
 
     const meta = TAB_META[activeTab];
     const all = data[activeTab].length;
+    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selected.has(id));
     return (
       <div className="rounded-lg border overflow-hidden">
-        <div className="flex items-center gap-2 px-3 py-2 bg-muted/30 border-b">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-muted/30 border-b">
           <span className={cn("h-2 w-2 rounded-full", meta.dotClass)} />
           <p className={cn("text-xs font-semibold", meta.textClass)}>
-            {meta.label} ({q ? `${total}/${all}` : all})
+            {meta.label} ({total !== all ? `${total}/${all}` : all})
           </p>
+          {activeTab === "differs" && (
+            <>
+              <select
+                value={fieldFilter}
+                disabled={!!busy}
+                onChange={(e) => {
+                  setFieldFilter(e.target.value);
+                  setSelected(new Set());
+                }}
+                className="h-6 rounded border bg-background px-1 text-[10px]"
+              >
+                {FIELD_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>{f.label}</option>
+                ))}
+              </select>
+              <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={blankOnly}
+                  disabled={!!busy}
+                  onChange={(e) => {
+                    setBlankOnly(e.target.checked);
+                    setSelected(new Set());
+                  }}
+                />
+                Dashboard blank only
+              </label>
+            </>
+          )}
+          {filteredIds.length > 0 && (
+            <label className="ml-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                disabled={!!busy}
+                checked={allSelected}
+                onChange={(e) => setSelected(e.target.checked ? new Set(filteredIds) : new Set())}
+              />
+              Select all {filteredIds.length.toLocaleString()}
+              {selected.size > 0 && ` (${selected.size.toLocaleString()} selected)`}
+            </label>
+          )}
+          {activeTab === "differs" && (
+            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleApply}>
+              Apply selected
+            </Button>
+          )}
+          {activeTab !== "dismissed" && (
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleDismiss}>
+              Dismiss selected
+            </Button>
+          )}
           <div className="ml-auto relative">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
             <input
               type="text"
               placeholder="Search..."
               value={search[activeTab]}
-              onChange={(e) => setSearch((s) => ({ ...s, [activeTab]: e.target.value }))}
+              onChange={(e) => {
+                setSearch((s) => ({ ...s, [activeTab]: e.target.value }));
+                setSelected(new Set()); // Select all always matches what is shown
+              }}
               className="h-6 w-36 rounded border bg-background pl-6 pr-2 text-[10px] focus:outline-none focus:ring-1"
             />
           </div>
@@ -238,7 +430,7 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+      onClick={() => !busy && onClose()}
     >
       <div
         className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
@@ -252,7 +444,11 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
               {data ? timeAgo(data.lastRunAt) : "..."}.
             </p>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
+          <button
+            onClick={onClose}
+            disabled={!!busy}
+            className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+          >
             <XIcon className="h-5 w-5" />
           </button>
         </div>
@@ -268,13 +464,39 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
               Loading...
             </div>
           )}
+          {busy && (
+            <div className="rounded-lg px-4 py-2.5 text-sm bg-blue-50 text-blue-800 border border-blue-200 dark:bg-blue-950/30 dark:text-blue-300 dark:border-blue-800">
+              {busy}
+            </div>
+          )}
+          {outcome && !busy && (
+            <div
+              className={cn(
+                "rounded-lg px-4 py-2.5 text-sm border",
+                Object.keys(outcome.failed).length
+                  ? "bg-red-50 text-red-800 border-red-200 dark:bg-red-950/30 dark:text-red-300 dark:border-red-800"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800",
+              )}
+            >
+              {outcome.dismissed > 0
+                ? `Dismissed ${outcome.dismissed.toLocaleString()}.`
+                : `Applied ${outcome.applied.toLocaleString()}.`}
+              {Object.entries(outcome.skipped).map(([reason, n]) => (
+                <p key={`s${reason}`} className="text-xs mt-1">Skipped {n.toLocaleString()}: {reason}</p>
+              ))}
+              {Object.entries(outcome.failed).map(([reason, n]) => (
+                <p key={`f${reason}`} className="text-xs mt-1">Failed {n.toLocaleString()}: {reason}</p>
+              ))}
+            </div>
+          )}
           {data && (
             <>
               <div className="grid grid-cols-4 gap-3">
                 {order.map((tab) => (
                   <button
                     key={tab}
-                    onClick={() => setActiveTab(tab)}
+                    onClick={() => switchTab(tab)}
+                    disabled={!!busy}
                     className={cn(
                       "rounded-lg border p-3 text-center transition-all",
                       activeTab === tab ? TAB_META[tab].activeClass : "hover:bg-muted/40",
