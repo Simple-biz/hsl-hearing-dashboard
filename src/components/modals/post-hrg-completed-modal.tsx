@@ -19,7 +19,11 @@ import {
 // refetch). Generalized via the `status` prop so a single modal serves both
 // terminal-status buckets.
 
-type TerminalStatus = "Completed" | "Records Closed";
+type TerminalStatus =
+  | "Completed"
+  | "Records Closed"
+  | "CL is unable to provide"
+  | "Case Moved - INC";
 
 // Per-status presentation — title icon, body copy, the "…At" column label.
 const STATUS_META: Record<
@@ -31,6 +35,17 @@ const STATUS_META: Record<
     icon: "📁",
     noun: "records-closed",
     atLabel: "Closed At",
+  },
+  // completed_at is only set for Completed, so these fall back to updated_at.
+  "CL is unable to provide": {
+    icon: "📁",
+    noun: "CL-unable-to-provide",
+    atLabel: "Updated At",
+  },
+  "Case Moved - INC": {
+    icon: "📁",
+    noun: "case-moved",
+    atLabel: "Updated At",
   },
 };
 

@@ -57,6 +57,8 @@ export default async function PostHrgDevelopmentPage({
     recordTypeCounts,
     completedCount,
     recordsClosedCount,
+    clUnableCount,
+    caseMovedCount,
     fieldOverrides,
   ] = await Promise.all([
     fetchPostHrgDevPage({ page: 1, pageSize: 100, recordType: initialTab }),
@@ -65,6 +67,8 @@ export default async function PostHrgDevelopmentPage({
     fetchPostHrgRecordTypeCounts(),
     fetchPostHrgCompletedCount(),
     fetchPostHrgCompletedCount("records closed"),
+    fetchPostHrgCompletedCount("cl is unable to provide"),
+    fetchPostHrgCompletedCount("case moved - inc"),
     getUserFieldOverridesPlain(
       Number(session.user.id),
       "post_hrg_development",
@@ -88,6 +92,8 @@ export default async function PostHrgDevelopmentPage({
       initialRecordTypeCounts={recordTypeCounts}
       initialCompletedCount={completedCount}
       initialRecordsClosedCount={recordsClosedCount}
+      initialClUnableCount={clUnableCount}
+      initialCaseMovedCount={caseMovedCount}
       fieldOverrides={fieldOverrides}
     />
   );
