@@ -73,6 +73,16 @@ const INCOMPLETE_STATUSES = new Set([
   // "cl is unable to provide" removed (HSLD-FR3): it now has its own folder.
 ]);
 
+// Statuses never counted as overdue. Matches the header Overdue stat in
+// fetchPostHrgDevStats (the terminal folders plus cancelled).
+const NOT_OVERDUE_STATUSES = new Set([
+  "completed",
+  "records closed",
+  "cl is unable to provide",
+  "case moved - inc",
+  "cancelled",
+]);
+
 type ReportTab =
   | "summary"
   | "timeliness"
@@ -174,8 +184,7 @@ function computeReport(rows: PostHrgDevRow[]): ReportData {
     // Overdue (deadline-based) — used for Due-in-7-Days + avg deadline tiles.
     if (
       r.deadline &&
-      r.status?.toLowerCase() !== "completed" &&
-      r.status?.toLowerCase() !== "cancelled"
+      !NOT_OVERDUE_STATUSES.has((r.status || "").toLowerCase().trim())
     ) {
       const dl = new Date(r.deadline + "T12:00:00");
       if (dl < today) {

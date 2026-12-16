@@ -753,8 +753,8 @@ function ClaimantCell({
             </span>
           ) : (
             <span
-              className="max-w-[72px] truncate rounded-full bg-slate-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm"
-              title={`${record.status} — view only, reopen from its folder to edit`}
+              className="shrink-0 max-w-[72px] truncate rounded-full bg-slate-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm"
+              title={`${record.status}: view only, reopen from its folder to edit`}
             >
               📁 {record.status}
             </span>

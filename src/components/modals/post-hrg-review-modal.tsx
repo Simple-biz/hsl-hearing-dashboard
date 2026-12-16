@@ -1276,7 +1276,8 @@ function ModalShell({
               <span className="text-slate-500 text-sm">🔒</span>
               <p className="text-[11px] text-slate-700 dark:text-slate-300">
                 This record is closed/completed and is view-only. Reopen it from
-                the Completed / Records Closed list to make changes.
+                its folder (Completed, Records Closed, CL Unable to Provide or
+                Case Moved - INC) to make changes.
               </p>
             </div>
           )}
