@@ -17,7 +17,9 @@ on:
 permissions:
   contents: read
 
-# Uses the existing DEVELOP_DATABASE_URL secret (points at the dev-env Neon branch).
+# Uses the existing DEVELOP_DATABASE_URL secret. As of 2026-12-17 it points at the
+# Neon branch develop_testing (ep-tiny-sunset-ajtzn96e), NOT dev-env; to be repointed
+# at dev-env (ep-little-block-ajquhde7), see HSLD-FR1-STN3.
 # Renaming the secret itself is tracked separately under HHD-01 ST4.
 jobs:
   migrate-dev-env:
