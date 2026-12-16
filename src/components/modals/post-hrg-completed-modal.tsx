@@ -13,11 +13,11 @@ import {
 } from "@/app/(dashboard)/post-hrg-development/actions";
 
 // ─── PostHrgCompletedModal ─────────────────────────────────────────────────
-// Lists every PHD row at a given terminal status ("Completed" or
-// "Records Closed"). Per-row "Reopen" sets status back to "In Progress" and
-// removes the entry from this list (the main grid will pick it up on the next
-// refetch). Generalized via the `status` prop so a single modal serves both
-// terminal-status buckets.
+// Lists every PHD row at a given terminal status ("Completed", "Records
+// Closed", "CL is unable to provide" or "Case Moved - INC"). Per-row "Reopen"
+// sets status back to "In Progress" and removes the entry from this list (the
+// main grid will pick it up on the next refetch). Generalized via the `status`
+// prop so a single modal serves every terminal-status bucket.
 
 type TerminalStatus =
   | "Completed"

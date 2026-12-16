@@ -333,12 +333,14 @@ export async function fetchPostHrgDevPage(
     );
   }
 
-  // Hide terminal-status rows (Completed, Records Closed) from the main grid
-  // by default — each has its own dedicated modal. EXCEPTION: when the user
-  // runs a text search, surface them too so nothing appears "missing" when
-  // searching for a known claimant. Those rows render read-only on the client.
+  // Hide terminal-status rows (Completed, Records Closed, CL is unable to
+  // provide, Case Moved - INC) from the main grid by default — each has its
+  // own dedicated modal. EXCEPTION: when the user runs a text search or picks
+  // a Status filter, surface them too so nothing appears "missing". Those
+  // rows render read-only on the client.
   const searchActive = !!params.search?.trim();
-  if (!params.includeCompleted && !searchActive) {
+  const statusFilterActive = !!params.status && params.status !== "all";
+  if (!params.includeCompleted && !searchActive && !statusFilterActive) {
     conditions.push(
       `(p.status IS NULL OR LOWER(p.status) NOT IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc'))`,
     );
@@ -530,7 +532,7 @@ export async function fetchPostHrgCompletedCount(
 }
 
 // Returns every row at the given status, optionally filtered by record_type.
-// Used by the Completed / Records Closed modal — most teams have a manageable
+// Used by the terminal-status folder modals — most teams have a manageable
 // number of such entries so we don't paginate.
 export async function fetchPostHrgCompletedRecords(
   recordType?: PostHrgRecordType | "all",
@@ -575,7 +577,7 @@ export async function fetchPostHrgCompletedRecords(
   return rows as PostHrgDevRow[];
 }
 
-// Reopen a Completed / Records Closed row — flips status back to "In Progress"
+// Reopen a row from any terminal-status folder — flips status back to "In Progress"
 // so it reappears in the main grid. Logged for audit.
 export async function reopenPostHrgDevRecord(id: number) {
   const { rows } = await db.query(
