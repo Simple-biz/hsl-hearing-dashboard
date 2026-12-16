@@ -857,7 +857,7 @@ export async function updateHearing(
                 updated_at = NOW()
           WHERE hearing_id = $1
             AND (status IS NULL
-                 OR LOWER(status) NOT IN ('completed', 'records closed'))
+                 OR LOWER(status) NOT IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc'))
           RETURNING id, record_type`,
         [hearingId],
       );

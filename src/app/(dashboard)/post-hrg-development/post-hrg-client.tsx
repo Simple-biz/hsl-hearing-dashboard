@@ -743,14 +743,22 @@ function ClaimantCell({
             NEW
           </span>
         )}
-        {isCompleted && (
-          <span
-            className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm"
-            title="Completed — view only, reopen from the Completed modal to edit"
-          >
-            ✓ Completed
-          </span>
-        )}
+        {isCompleted &&
+          (record.status?.toLowerCase() === "completed" ? (
+            <span
+              className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm"
+              title="Completed — view only, reopen from the Completed modal to edit"
+            >
+              ✓ Completed
+            </span>
+          ) : (
+            <span
+              className="shrink-0 max-w-[72px] truncate rounded-full bg-slate-600 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-white shadow-sm"
+              title={`${record.status}: view only, reopen from its folder to edit`}
+            >
+              📁 {record.status}
+            </span>
+          ))}
       </div>
 
       <div className="flex items-center gap-1">
@@ -1719,7 +1727,14 @@ function getHearingDateCls(dateStr: string | null): string {
   return "text-blue-500 dark:text-blue-400"; // past
 }
 
-const TERMINAL_STATUSES = ["completed", "records closed"];
+// Each status here is hidden from the main grid and has its own folder modal.
+// Must match the lists in post-hrg-development/actions.ts and (dashboard)/actions.tsx.
+const TERMINAL_STATUSES = [
+  "completed",
+  "records closed",
+  "cl is unable to provide",
+  "case moved - inc",
+];
 
 const isOverdueCheck = (r: PostHrgDevRow) => {
   const s = r.status?.toLowerCase() ?? "";
@@ -1898,6 +1913,8 @@ export function PostHrgClient({
   initialRecordTypeCounts,
   initialCompletedCount,
   initialRecordsClosedCount,
+  initialClUnableCount,
+  initialCaseMovedCount,
   fieldOverrides,
 }: {
   userRole: string;
@@ -1915,6 +1932,8 @@ export function PostHrgClient({
   initialRecordTypeCounts: PostHrgRecordTypeCounts;
   initialCompletedCount: number;
   initialRecordsClosedCount: number;
+  initialClUnableCount: number;
+  initialCaseMovedCount: number;
   fieldOverrides: Record<string, boolean>;
 }) {
   // Per-user editability: consult overrides → fall back to role default
@@ -2051,14 +2070,16 @@ export function PostHrgClient({
   const [showActivityLog, setShowActivityLog] = useState(false);
   const [showCompletedModal, setShowCompletedModal] = useState(false);
   const [showRecordsClosedModal, setShowRecordsClosedModal] = useState(false);
+  const [showClUnableModal, setShowClUnableModal] = useState(false);
+  const [showCaseMovedModal, setShowCaseMovedModal] = useState(false);
   const [showReportsModal, setShowReportsModal] = useState(false);
   // Confirmation before flipping a row into a terminal status. `status` is the
-  // exact value to persist ("Completed" or "Records Closed") and drives the
+  // exact dropdown value to persist (one of TERMINAL_STATUSES) and drives the
   // confirmation copy + which badge count gets bumped.
   const [completedConfirm, setCompletedConfirm] = useState<{
     id: number;
     claimant: string;
-    status: "Completed" | "Records Closed";
+    status: string;
   } | null>(null);
   // Delete-confirmation modal state. Opening this stashes the target row's
   // id + claimant; the modal requires the user to type "delete" before the
@@ -2075,6 +2096,12 @@ export function PostHrgClient({
   );
   const [recordsClosedCount, setRecordsClosedCount] = useState<number>(
     initialRecordsClosedCount,
+  );
+  const [clUnableCount, setClUnableCount] = useState<number>(
+    initialClUnableCount,
+  );
+  const [caseMovedCount, setCaseMovedCount] = useState<number>(
+    initialCaseMovedCount,
   );
 
   // Import state
@@ -2555,17 +2582,16 @@ export function PostHrgClient({
 
   const handleFieldUpdate = useCallback(
     async (id: number, field: string, value: string | boolean | null) => {
-      // Intercept the terminal statuses ("Completed" / "Records Closed") —
-      // show a confirmation first. Both buckets are hidden from the main grid
-      // and reached via their dedicated modal.
+      // Intercept the terminal statuses (TERMINAL_STATUSES) — show a
+      // confirmation first. Each bucket is hidden from the main grid and
+      // reached via its dedicated modal.
       if (field === "status" && typeof value === "string") {
-        const v = value.toLowerCase();
-        if (v === "completed" || v === "records closed") {
+        if (TERMINAL_STATUSES.includes(value.toLowerCase())) {
           const record = records.find((r) => r.id === id);
           setCompletedConfirm({
             id,
             claimant: record?.claimant || "this record",
-            status: v === "completed" ? "Completed" : "Records Closed",
+            status: value,
           });
           return;
         }
@@ -2612,12 +2638,17 @@ export function PostHrgClient({
   );
 
   const handleConfirmComplete = useCallback(
-    async (id: number, status: "Completed" | "Records Closed") => {
+    async (id: number, status: string) => {
       setCompletedConfirm(null);
       setRecords((prev) => prev.filter((r) => r.id !== id));
       setTotalFiltered((n) => Math.max(0, n - 1));
-      if (status === "Completed") {
+      const s = status.toLowerCase();
+      if (s === "completed") {
         setCompletedCount((n) => n + 1);
+      } else if (s === "cl is unable to provide") {
+        setClUnableCount((n) => n + 1);
+      } else if (s === "case moved - inc") {
+        setCaseMovedCount((n) => n + 1);
       } else {
         setRecordsClosedCount((n) => n + 1);
       }
@@ -3516,6 +3547,30 @@ export function PostHrgClient({
                 title="View records-closed entries (hidden from main grid)"
               >
                 📁 Records Closed ({recordsClosedCount})
+              </button>
+              <button
+                className={cn(
+                  "flex items-center gap-1.5 text-xs sm:text-sm px-3 py-1.5 rounded-lg transition-colors font-semibold border",
+                  clUnableCount > 0
+                    ? "bg-amber-600 hover:bg-amber-700 text-white border-amber-700"
+                    : "bg-card hover:bg-muted text-muted-foreground border-border",
+                )}
+                onClick={() => setShowClUnableModal(true)}
+                title="View CL-is-unable-to-provide entries (hidden from main grid)"
+              >
+                📁 CL Unable to Provide ({clUnableCount})
+              </button>
+              <button
+                className={cn(
+                  "flex items-center gap-1.5 text-xs sm:text-sm px-3 py-1.5 rounded-lg transition-colors font-semibold border",
+                  caseMovedCount > 0
+                    ? "bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-700"
+                    : "bg-card hover:bg-muted text-muted-foreground border-border",
+                )}
+                onClick={() => setShowCaseMovedModal(true)}
+                title="View case-moved entries (hidden from main grid)"
+              >
+                📁 Case Moved - INC ({caseMovedCount})
               </button>
               <button
                 className={cn(
@@ -5092,12 +5147,12 @@ export function PostHrgClient({
               <div
                 className={cn(
                   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
-                  completedConfirm.status === "Completed"
+                  completedConfirm.status.toLowerCase() === "completed"
                     ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400"
                     : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
                 )}
               >
-                {completedConfirm.status === "Completed" ? "✓" : "📁"}
+                {completedConfirm.status.toLowerCase() === "completed" ? "✓" : "📁"}
               </div>
               <div>
                 <h3 className="text-sm font-semibold">
@@ -5129,7 +5184,7 @@ export function PostHrgClient({
                 className={cn(
                   BTN,
                   "px-3 py-1.5 text-xs text-white",
-                  completedConfirm.status === "Completed"
+                  completedConfirm.status.toLowerCase() === "completed"
                     ? "bg-emerald-600 hover:bg-emerald-700"
                     : "bg-slate-600 hover:bg-slate-700",
                 )}
@@ -5179,6 +5234,44 @@ export function PostHrgClient({
         onClose={() => setShowRecordsClosedModal(false)}
         onReopen={() => {
           setRecordsClosedCount((n) => Math.max(0, n - 1));
+          fetchPage(
+            page,
+            pageSize,
+            sortKey,
+            sortDir,
+            searchTerm,
+            statusFilter,
+            phStatusFilter,
+            indicatorFilter,
+          );
+        }}
+      />
+      <PostHrgCompletedModal
+        open={showClUnableModal}
+        recordType={recordType}
+        status="CL is unable to provide"
+        onClose={() => setShowClUnableModal(false)}
+        onReopen={() => {
+          setClUnableCount((n) => Math.max(0, n - 1));
+          fetchPage(
+            page,
+            pageSize,
+            sortKey,
+            sortDir,
+            searchTerm,
+            statusFilter,
+            phStatusFilter,
+            indicatorFilter,
+          );
+        }}
+      />
+      <PostHrgCompletedModal
+        open={showCaseMovedModal}
+        recordType={recordType}
+        status="Case Moved - INC"
+        onClose={() => setShowCaseMovedModal(false)}
+        onReopen={() => {
+          setCaseMovedCount((n) => Math.max(0, n - 1));
           fetchPage(
             page,
             pageSize,

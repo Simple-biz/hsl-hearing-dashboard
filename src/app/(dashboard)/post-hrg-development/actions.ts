@@ -333,14 +333,16 @@ export async function fetchPostHrgDevPage(
     );
   }
 
-  // Hide terminal-status rows (Completed, Records Closed) from the main grid
-  // by default — each has its own dedicated modal. EXCEPTION: when the user
-  // runs a text search, surface them too so nothing appears "missing" when
-  // searching for a known claimant. Those rows render read-only on the client.
+  // Hide terminal-status rows (Completed, Records Closed, CL is unable to
+  // provide, Case Moved - INC) from the main grid by default — each has its
+  // own dedicated modal. EXCEPTION: when the user runs a text search or picks
+  // a Status filter, surface them too so nothing appears "missing". Those
+  // rows render read-only on the client.
   const searchActive = !!params.search?.trim();
-  if (!params.includeCompleted && !searchActive) {
+  const statusFilterActive = !!params.status && params.status !== "all";
+  if (!params.includeCompleted && !searchActive && !statusFilterActive) {
     conditions.push(
-      `(p.status IS NULL OR LOWER(p.status) NOT IN ('completed', 'records closed'))`,
+      `(p.status IS NULL OR LOWER(p.status) NOT IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc'))`,
     );
   }
 
@@ -364,7 +366,7 @@ export async function fetchPostHrgDevPage(
   // Pin unacknowledged ("NEW") rows to the very top, regardless of the
   // user's chosen sort. Within the unacknowledged group, newest first.
   // Then completed rows sink to the bottom of the rest, then user sort.
-  const orderBy = `ORDER BY (p.acknowledged_at IS NULL) DESC, CASE WHEN LOWER(p.status) IN ('completed', 'records closed') THEN 1 ELSE 0 END ASC, ${sortCol} ${dir} NULLS LAST, p.created_at DESC`;
+  const orderBy = `ORDER BY (p.acknowledged_at IS NULL) DESC, CASE WHEN LOWER(p.status) IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc') THEN 1 ELSE 0 END ASC, ${sortCol} ${dir} NULLS LAST, p.created_at DESC`;
 
   const limit = params.pageSize;
   const offset = (params.page - 1) * params.pageSize;
@@ -447,7 +449,7 @@ export async function fetchPostHrgDevRecords(): Promise<PostHrgDevRow[]> {
     LEFT JOIN representatives r ON r.id = h.assigned_rep_id
     ORDER BY
       (p.acknowledged_at IS NULL) DESC,
-      CASE WHEN LOWER(p.status) IN ('completed', 'records closed') THEN 1 ELSE 0 END ASC,
+      CASE WHEN LOWER(p.status) IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc') THEN 1 ELSE 0 END ASC,
       p.deadline ASC NULLS LAST,
       p.created_at DESC
   `);
@@ -473,6 +475,8 @@ export async function fetchPostHrgDevStats(
         WHERE (CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END) < CURRENT_DATE
         AND (LOWER(p.status) IS DISTINCT FROM 'completed')
         AND (LOWER(p.status) IS DISTINCT FROM 'records closed')
+        AND (LOWER(p.status) IS DISTINCT FROM 'cl is unable to provide')
+        AND (LOWER(p.status) IS DISTINCT FROM 'case moved - inc')
         AND (LOWER(p.status) IS DISTINCT FROM 'cancelled')
       )::int AS overdue
     FROM post_hrg_development p
@@ -501,7 +505,7 @@ export async function fetchPostHrgRecordTypeCounts(): Promise<PostHrgRecordTypeC
       COUNT(*) FILTER (WHERE record_type = 'POST_HRG')::int AS post_hrg,
       COUNT(*) FILTER (WHERE record_type = 'REP')::int AS rep
     FROM post_hrg_development
-    WHERE status IS NULL OR LOWER(status) NOT IN ('completed', 'records closed')
+    WHERE status IS NULL OR LOWER(status) NOT IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc')
   `);
   const r = rows[0];
   return {
@@ -528,7 +532,7 @@ export async function fetchPostHrgCompletedCount(
 }
 
 // Returns every row at the given status, optionally filtered by record_type.
-// Used by the Completed / Records Closed modal — most teams have a manageable
+// Used by the terminal-status folder modals — most teams have a manageable
 // number of such entries so we don't paginate.
 export async function fetchPostHrgCompletedRecords(
   recordType?: PostHrgRecordType | "all",
@@ -573,14 +577,14 @@ export async function fetchPostHrgCompletedRecords(
   return rows as PostHrgDevRow[];
 }
 
-// Reopen a Completed / Records Closed row — flips status back to "In Progress"
+// Reopen a row from any terminal-status folder — flips status back to "In Progress"
 // so it reappears in the main grid. Logged for audit.
 export async function reopenPostHrgDevRecord(id: number) {
   const { rows } = await db.query(
     `UPDATE post_hrg_development
         SET status = 'In Progress', updated_at = NOW()
       WHERE id = $1
-        AND LOWER(status) IN ('completed', 'records closed')
+        AND LOWER(status) IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc')
       RETURNING claimant, hearing_id, status`,
     [id],
   );
