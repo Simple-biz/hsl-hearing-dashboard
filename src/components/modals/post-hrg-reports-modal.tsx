@@ -70,7 +70,7 @@ const INCOMPLETE_STATUSES = new Set([
   "incomplete",
   "extended",
   "in progress",
-  "cl is unable to provide",
+  // "cl is unable to provide" removed (HSLD-FR3): it now has its own folder.
 ]);
 
 type ReportTab =
