@@ -2,6 +2,37 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { requireRole } from "@/lib/session";
+
+// [HSLD-13-ST2] Every export in a "use server" file is callable directly, so
+// each action checks its caller. User management uses the Admin page's roles;
+// the shared config lists use the Settings page's roles.
+const USER_ADMIN_ROLES = ["system_admin", "admin", "manager"];
+const SETTINGS_ROLES = [
+  "system_admin",
+  "admin",
+  "manager",
+  "hearings_admin",
+  "mr_admin",
+  "mr_lead",
+];
+
+// The Admin page never offers the system_admin role and hides those accounts
+// (admin-client.tsx), so only a system_admin may assign it or act on one.
+async function requireUserAdmin(targetUserId?: number, newRole?: string) {
+  const session = await requireRole(USER_ADMIN_ROLES);
+  if (session.user.role === "system_admin") return session;
+  if (newRole === "system_admin")
+    throw new Error("You do not have permission to assign that role.");
+  if (targetUserId !== undefined) {
+    const { rows } = await db.query("SELECT role FROM users WHERE id=$1", [
+      targetUserId,
+    ]);
+    if (rows[0]?.role === "system_admin")
+      throw new Error("You do not have permission to change that user.");
+  }
+  return session;
+}
 
 // ═══════════ USERS ═══════════
 
@@ -16,6 +47,7 @@ export interface AdminUser {
 }
 
 export async function getUsers(): Promise<AdminUser[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, full_name, email, role, is_active, last_login::text, force_password_change FROM users ORDER BY full_name",
   );
@@ -31,6 +63,7 @@ export async function saveUser(data: {
   rep_type?: string;
   force_password_change?: boolean;
 }) {
+  await requireUserAdmin(data.id, data.role);
   if (data.id) {
     const { rows: oldRows } = await db.query(
       "SELECT role, email FROM users WHERE id=$1",
@@ -131,6 +164,7 @@ export async function saveUser(data: {
 }
 
 export async function toggleUserActive(userId: number, active: boolean) {
+  await requireUserAdmin(userId);
   await db.query("UPDATE users SET is_active=$1 WHERE id=$2", [active, userId]);
   const { rows } = await db.query(
     "SELECT full_name, email, role FROM users WHERE id=$1",
@@ -148,20 +182,8 @@ export async function toggleUserActive(userId: number, active: boolean) {
   );
 }
 
-export async function resetUserPassword(userId: number) {
-  const bcrypt = await import("bcryptjs");
-  const hash = await bcrypt.hash("changeme123", 10);
-  await db.query(
-    "UPDATE users SET password_hash=$1, force_password_change=true WHERE id=$2",
-    [hash, userId],
-  );
-  const { rows } = await db.query("SELECT full_name FROM users WHERE id=$1", [
-    userId,
-  ]);
-  await logAction("user_updated", `${rows[0]?.full_name} password reset`);
-}
-
 export async function deleteUser(userId: number) {
+  await requireUserAdmin(userId);
   const { rows } = await db.query("SELECT full_name FROM users WHERE id=$1", [
     userId,
   ]);
@@ -174,7 +196,6 @@ export async function deleteUser(userId: number) {
 // See src/lib/field-access.ts for the resolver and src/lib/field-access-catalog.ts
 // for the available pages + fields.
 
-import { requireAuth } from "@/lib/session";
 import {
   listUserFieldAccess,
   setUserFieldAccess as _setUserFieldAccess,
@@ -188,6 +209,7 @@ export async function getUserFieldAccess(
   userId: number,
   pageKey: FieldAccessPageKey,
 ): Promise<UserFieldAccessRow[]> {
+  await requireUserAdmin(userId);
   return listUserFieldAccess(userId, pageKey);
 }
 
@@ -204,7 +226,7 @@ export async function setUserFieldAccess(
   fieldKey: string,
   canEdit: boolean | null,
 ): Promise<{ success: true }> {
-  const session = await requireAuth();
+  const session = await requireUserAdmin(userId);
   await _setUserFieldAccess(
     userId,
     pageKey,
@@ -234,6 +256,7 @@ export async function resetUserFieldAccess(
   userId: number,
   pageKey: FieldAccessPageKey,
 ): Promise<{ success: true; cleared: number }> {
+  await requireUserAdmin(userId);
   const cleared = await resetUserFieldAccessForPage(userId, pageKey);
   if (cleared > 0) {
     const { rows } = await db.query(
@@ -266,6 +289,7 @@ import type { PageAccessKey } from "@/lib/page-access-catalog";
 export async function getUserPageAccess(
   userId: number,
 ): Promise<UserPageAccessRow[]> {
+  await requireUserAdmin(userId);
   return listUserPageAccess(userId);
 }
 
@@ -279,7 +303,7 @@ export async function setUserPageAccess(
   pageKey: PageAccessKey,
   canAccess: boolean | null,
 ): Promise<{ success: true }> {
-  const session = await requireAuth();
+  const session = await requireUserAdmin(userId);
   await setUserPageAccessRow(
     userId,
     pageKey,
@@ -307,6 +331,7 @@ export async function setUserPageAccess(
 export async function resetUserPageAccess(
   userId: number,
 ): Promise<{ success: true; cleared: number }> {
+  await requireUserAdmin(userId);
   const cleared = await resetUserPageAccessAll(userId);
   if (cleared > 0) {
     const { rows } = await db.query(
@@ -334,6 +359,7 @@ export interface ConfigOption {
 }
 
 export async function getConfigOptions(): Promise<ConfigOption[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, option_type, option_value, option_color, is_active, display_order FROM config_options ORDER BY option_type, display_order",
   );
@@ -346,6 +372,7 @@ export async function saveConfigOption(data: {
   option_value: string;
   option_color?: string;
 }) {
+  await requireRole(SETTINGS_ROLES);
   if (data.id) {
     await db.query(
       "UPDATE config_options SET option_value=$1, option_color=$2 WHERE id=$3",
@@ -375,6 +402,7 @@ export async function saveConfigOption(data: {
 }
 
 export async function toggleConfigOption(id: number, active: boolean) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("UPDATE config_options SET is_active=$1 WHERE id=$2", [
     active,
     id,
@@ -382,6 +410,7 @@ export async function toggleConfigOption(id: number, active: boolean) {
 }
 
 export async function deleteConfigOption(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM config_options WHERE id=$1", [id]);
 }
 
@@ -407,6 +436,7 @@ export interface MrTeamMember {
 }
 
 export async function getMrTeams(): Promise<MrTeam[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(`
     SELECT t.id, t.team_name, t.team_color, COALESCE(t.team_type, 'color_team') AS team_type,
            COALESCE(t.is_assignable, true) AS is_assignable, t.is_active, t.display_order,
@@ -425,6 +455,7 @@ export async function saveMrTeam(data: {
   team_type?: string;
   is_assignable?: boolean;
 }) {
+  await requireRole(SETTINGS_ROLES);
   const teamType = data.team_type || "color_team";
   const assignable = data.is_assignable !== false;
   if (data.id) {
@@ -445,16 +476,19 @@ export async function saveMrTeam(data: {
 }
 
 export async function toggleMrTeam(id: number, active: boolean) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("UPDATE mr_teams SET is_active=$1 WHERE id=$2", [active, id]);
 }
 
 export async function deleteMrTeam(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM mr_team_members WHERE team_id=$1", [id]);
   await db.query("DELETE FROM mr_teams WHERE id=$1", [id]);
 }
 
 // ── Team Members ──
 export async function getTeamMembers(teamId: number): Promise<MrTeamMember[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, team_id, member_name, role, display_order FROM mr_team_members WHERE team_id=$1 ORDER BY display_order",
     [teamId],
@@ -468,6 +502,7 @@ export async function saveTeamMember(data: {
   member_name: string;
   role: string;
 }) {
+  await requireRole(SETTINGS_ROLES);
   if (data.id) {
     await db.query(
       "UPDATE mr_team_members SET member_name=$1, role=$2 WHERE id=$3",
@@ -486,6 +521,7 @@ export async function saveTeamMember(data: {
 }
 
 export async function deleteTeamMember(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM mr_team_members WHERE id=$1", [id]);
 }
 
@@ -499,6 +535,7 @@ export interface FederalHoliday {
 }
 
 export async function getFederalHolidays(): Promise<FederalHoliday[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, holiday_name, holiday_date::text, EXTRACT(YEAR FROM holiday_date)::int AS year FROM federal_holidays ORDER BY holiday_date DESC",
   );
@@ -510,6 +547,7 @@ export async function saveFederalHoliday(data: {
   holiday_name: string;
   holiday_date: string;
 }) {
+  await requireRole(SETTINGS_ROLES);
   const year = parseInt(data.holiday_date.split("-")[0]);
   if (data.id) {
     await db.query(
@@ -531,6 +569,7 @@ export async function saveFederalHoliday(data: {
 }
 
 export async function deleteFederalHoliday(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM federal_holidays WHERE id=$1", [id]);
 }
 
@@ -552,6 +591,7 @@ export interface RepDocsAssignee {
 }
 
 export async function getRepDocsAssignees(): Promise<RepDocsAssignee[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     `SELECT a.id, a.name, a.bg_color, a.is_active, a.display_order,
             a.user_id, u.full_name AS user_full_name, u.email AS user_email
@@ -573,6 +613,7 @@ export async function saveRepDocsAssignee(data: {
    */
   user_id?: number | null;
 }) {
+  await requireRole(SETTINGS_ROLES);
   if (data.id) {
     if (data.user_id === undefined) {
       await db.query(
@@ -599,6 +640,7 @@ export async function saveRepDocsAssignee(data: {
 }
 
 export async function toggleRepDocsAssignee(id: number, active: boolean) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("UPDATE rep_docs_assignees SET is_active=$1 WHERE id=$2", [
     active,
     id,
@@ -606,6 +648,7 @@ export async function toggleRepDocsAssignee(id: number, active: boolean) {
 }
 
 export async function deleteRepDocsAssignee(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM rep_docs_assignees WHERE id=$1", [id]);
 }
 
@@ -620,6 +663,7 @@ export interface OhoAssignee {
 }
 
 export async function getOhoAssignees(): Promise<OhoAssignee[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, name, bg_color, is_active, display_order FROM oho_assignees ORDER BY display_order",
   );
@@ -631,6 +675,7 @@ export async function saveOhoAssignee(data: {
   name: string;
   bg_color?: string;
 }) {
+  await requireRole(SETTINGS_ROLES);
   if (data.id) {
     await db.query(
       "UPDATE oho_assignees SET name=$1, bg_color=$2 WHERE id=$3",
@@ -647,6 +692,7 @@ export async function saveOhoAssignee(data: {
 }
 
 export async function toggleOhoAssignee(id: number, active: boolean) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("UPDATE oho_assignees SET is_active=$1 WHERE id=$2", [
     active,
     id,
@@ -654,6 +700,7 @@ export async function toggleOhoAssignee(id: number, active: boolean) {
 }
 
 export async function deleteOhoAssignee(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM oho_assignees WHERE id=$1", [id]);
 }
 
@@ -668,6 +715,7 @@ export interface MrSpecialist {
 }
 
 export async function getMrSpecialists(): Promise<MrSpecialist[]> {
+  await requireRole(SETTINGS_ROLES);
   const { rows } = await db.query(
     "SELECT id, name, bg_color, is_active, display_order FROM mr_specialists ORDER BY display_order",
   );
@@ -679,6 +727,7 @@ export async function saveMrSpecialist(data: {
   name: string;
   bg_color?: string;
 }) {
+  await requireRole(SETTINGS_ROLES);
   if (data.id) {
     await db.query(
       "UPDATE mr_specialists SET name=$1, bg_color=$2 WHERE id=$3",
@@ -696,6 +745,7 @@ export async function saveMrSpecialist(data: {
 }
 
 export async function toggleMrSpecialist(id: number, active: boolean) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("UPDATE mr_specialists SET is_active=$1 WHERE id=$2", [
     active,
     id,
@@ -703,12 +753,14 @@ export async function toggleMrSpecialist(id: number, active: boolean) {
 }
 
 export async function deleteMrSpecialist(id: number) {
+  await requireRole(SETTINGS_ROLES);
   await db.query("DELETE FROM mr_specialists WHERE id=$1", [id]);
 }
 
 // ═══════════ SEND CREDENTIAL EMAILS ═══════════
 
 export async function sendWelcomeEmail(userId: number, password: string) {
+  await requireUserAdmin(userId);
   const { rows } = await db.query(
     "SELECT full_name, email, role FROM users WHERE id=$1",
     [userId],
@@ -758,6 +810,7 @@ export async function sendWelcomeEmail(userId: number, password: string) {
 }
 
 export async function sendPasswordResetEmail(userId: number, password: string) {
+  await requireUserAdmin(userId);
   const { rows } = await db.query(
     "SELECT full_name, email FROM users WHERE id=$1",
     [userId],
@@ -805,6 +858,7 @@ export async function resetUserPasswordCustom(
   password: string,
   forceChange: boolean,
 ) {
+  await requireUserAdmin(userId);
   const bcrypt = await import("bcryptjs");
   const hash = await bcrypt.hash(password, 10);
   await db.query(
@@ -821,6 +875,7 @@ export async function resetUserPasswordCustom(
 }
 
 export async function sendVideoTutorialEmail(userId: number, password: string) {
+  await requireUserAdmin(userId);
   const { rows } = await db.query(
     "SELECT full_name, email, role FROM users WHERE id=$1",
     [userId],
@@ -885,6 +940,8 @@ export async function bulkCreateUsers(
   skipped: { email: string; reason: string }[];
   newUsers: AdminUser[];
 }> {
+  for (const role of new Set(users.map((u) => u.role)))
+    await requireUserAdmin(undefined, role);
   const bcryptjs = await import("bcryptjs");
   const { logAction } = await import("@/lib/activity-log");
 

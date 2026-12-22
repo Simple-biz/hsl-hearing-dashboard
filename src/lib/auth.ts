@@ -106,13 +106,17 @@ export const authOptions: NextAuthOptions = {
       if (token.id) {
         try {
           const { rows } = await db.query(
-            "SELECT role, full_name, force_password_change FROM users WHERE id=$1",
+            "SELECT role, full_name, force_password_change, is_active FROM users WHERE id=$1",
             [token.id],
           );
-          if (rows[0]) {
+          if (rows[0]?.is_active) {
             token.role = rows[0].role;
             token.name = rows[0].full_name;
             token.forcePasswordChange = rows[0].force_password_change;
+          } else {
+            // Deactivated or deleted mid-session: no role, so every role
+            // check refuses and requireAuth sends them to login ([HSLD-13-ST2]).
+            token.role = "inactive";
           }
         } catch {}
       }
