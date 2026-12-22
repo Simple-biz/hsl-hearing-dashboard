@@ -45,6 +45,7 @@ import {
 import { PostHrgReportsModal } from "@/components/modals/post-hrg-reports-modal";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { trimTrailingBlankRows } from "@/lib/utils";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -2980,9 +2981,7 @@ export function PostHrgClient({
               raw: false,
             });
             const headers = (json[0] as string[]) || [];
-            const rows = json
-              .slice(1)
-              .filter((r: unknown[]) => r.some((c: unknown) => c !== ""));
+            const rows = trimTrailingBlankRows(json.slice(1));
             const comments: Record<string, string> = {};
             for (const [cell, val] of Object.entries(ws) as [
               string,
