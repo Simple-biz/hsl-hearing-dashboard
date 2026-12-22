@@ -38,6 +38,23 @@ import type {
 
 import { db } from "@/lib/db";
 import { requireAuth } from "@/lib/session";
+import { canUserAccessPage } from "@/lib/page-access";
+import type { UserRole } from "@/lib/roles";
+
+// [HSLD-13-ST6] Every export is callable directly, so each checks the same
+// rule as page.tsx: patient_portal role default plus per-user overrides.
+async function requirePortalPage() {
+  const session = await requireAuth();
+  if (
+    !(await canUserAccessPage(
+      Number(session.user.id),
+      session.user.role as UserRole,
+      "patient_portal",
+    ))
+  )
+    throw new Error("You do not have permission to use the Patient Portal.");
+  return session;
+}
 import { logAction } from "@/lib/activity-log";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -109,7 +126,7 @@ function mapRow(row: Record<string, any>): PortalEntry {
 export async function searchClaimantsForPortal(
   query: string,
 ): Promise<ClaimantSearchResult[]> {
-  await requireAuth();
+  await requirePortalPage();
   const q = query.trim();
   if (q.length < 2) return [];
 
@@ -139,7 +156,7 @@ export async function searchClaimantsForPortal(
 // ─── Page Bootstrap ───────────────────────────────────────────────────────────
 
 export async function getPortalPageData(): Promise<PortalPageData> {
-  const session = await requireAuth();
+  const session = await requirePortalPage();
   const role = (session.user.role ?? "mr_agent") as PortalUserRole;
 
   // Stats — four parallel scalar queries
@@ -223,6 +240,7 @@ export async function getPortalPageData(): Promise<PortalPageData> {
 export async function getPortalEntries(
   filters: PortalFilters,
 ): Promise<PortalPaginatedResult> {
+  await requirePortalPage();
   const conditions: string[] = ["1=1"];
   const params: unknown[] = [];
   let p = 0; // param counter
@@ -418,6 +436,7 @@ export async function getPortalEntries(
 export async function getPortalReport(
   filters: PortalFilters,
 ): Promise<PortalReportData> {
+  await requirePortalPage();
   const conditions: string[] = ["1=1"];
   const params: unknown[] = [];
   let p = 0;
@@ -851,7 +870,7 @@ export async function updatePortalField(
   if (!(ALLOWED_FIELDS as readonly string[]).includes(field))
     return { success: false, message: "Invalid field" };
 
-  const session = await requireAuth();
+  const session = await requirePortalPage();
 
   // Admin-overridable action gate for specialist assignment. Uses the
   // central resolver so admin per-user grants/revokes from the Field
@@ -973,6 +992,7 @@ export async function getPortalNotes(
   client_name?: string;
   provider?: string;
 }> {
+  await requirePortalPage();
   const col = `${field}_notes`;
 
   const { rows } = await db.query(
@@ -997,7 +1017,7 @@ export async function addPortalNote(
 ): Promise<{ success: boolean; message?: string }> {
   if (!note.trim()) return { success: false, message: "Note text is required" };
 
-  const session = await requireAuth();
+  const session = await requirePortalPage();
   const col = `${field}_notes`;
 
   // Fetch existing notes + client name
@@ -1049,6 +1069,7 @@ export async function getPortalActivityLog(filters: {
   total: number;
   total_pages: number;
 }> {
+  await requirePortalPage();
   const perPage = 50;
   const page = Math.max(1, filters.page ?? 1);
   const offset = (page - 1) * perPage;
@@ -1122,20 +1143,6 @@ export async function getPortalActivityLog(filters: {
   };
 }
 
-export async function getPortalActivityUsers(): Promise<
-  Array<{ id: number; full_name: string }>
-> {
-  const { rows } = await db.query(
-    `SELECT DISTINCT u.id, u.full_name
-     FROM activity_log a
-     JOIN users u ON u.id = a.user_id
-     WHERE a.action = ANY($1::text[])
-     ORDER BY u.full_name`,
-    [PORTAL_ACTIONS],
-  );
-  return rows;
-}
-
 // ─── Internal helpers ─────────────────────────────────────────────────────────
 
 function buildDisplayValue(
@@ -1149,23 +1156,3 @@ function buildDisplayValue(
   return value == null ? "(cleared)" : String(value);
 }
 
-export async function getPortalStats(): Promise<PortalStats> {
-  const [totalRes, portalRes, mrRes, approvedRes] = await Promise.all([
-    db.query("SELECT COUNT(*)::int AS n FROM mr_patient_portal"),
-    db.query(
-      "SELECT COUNT(*)::int AS n FROM mr_patient_portal WHERE portal_link IS NOT NULL AND portal_link <> ''",
-    ),
-    db.query(
-      "SELECT COUNT(*)::int AS n FROM mr_patient_portal WHERE got_mr = true",
-    ),
-    db.query(
-      "SELECT COUNT(*)::int AS n FROM mr_patient_portal WHERE approved_by_tl = true",
-    ),
-  ]);
-  return {
-    total: totalRes.rows[0]?.n ?? 0,
-    with_portal: portalRes.rows[0]?.n ?? 0,
-    got_mr: mrRes.rows[0]?.n ?? 0,
-    approved: approvedRes.rows[0]?.n ?? 0,
-  };
-}

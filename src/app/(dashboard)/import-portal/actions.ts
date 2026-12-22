@@ -50,6 +50,7 @@ async function getCurrentUserId(): Promise<number | null> {
 
 // ── Fetch portal stats ──
 export async function getPortalStats() {
+  await requireRole(["system_admin"]);
   const {
     rows: [stats],
   } = await db.query(`
@@ -68,6 +69,7 @@ export async function importPortalRecords(
   records: PortalRecord[],
   mode: "skip" | "update" | "replace",
 ) {
+  await requireRole(["system_admin"]);
   const userId = await getCurrentUserId();
   let deleted = 0;
 
@@ -249,6 +251,7 @@ export async function importPortalRecords(
 
 // ── Clear portal data ──
 export async function clearPortalData() {
+  await requireRole(["system_admin"]);
   await db.query("DELETE FROM mr_patient_portal");
   await logAction("clear_portal_data", "Cleared all patient portal data");
 }
