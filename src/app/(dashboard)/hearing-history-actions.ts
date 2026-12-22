@@ -13,7 +13,7 @@
 // becomes redundant.
 
 import { db } from "@/lib/db";
-import { requireAuth } from "@/lib/session";
+import { requireHearingAccess } from "@/lib/action-guards";
 
 export interface HearingHistoryEntry {
   id: number;
@@ -36,7 +36,7 @@ export async function fetchHearingHistory(
   hearingId: number,
   options: HearingHistoryOptions = {},
 ): Promise<HearingHistoryEntry[]> {
-  await requireAuth();
+  await requireHearingAccess(hearingId);
   if (!hearingId) return [];
 
   const { rows: hRows } = await db.query(

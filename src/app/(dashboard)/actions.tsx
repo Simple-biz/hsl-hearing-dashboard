@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireHearingAccess } from "@/lib/action-guards";
 
 export interface HearingRow {
   id: number;
@@ -110,22 +111,6 @@ export interface DashboardStats {
   wdStatus: number;
   next7Days: number;
   thisMonth: number;
-}
-
-// Post-HRG notes open from any hearing row, reps included; a rep may only
-// touch hearings assigned to them.
-async function requireHearingAccess(hearingId: number) {
-  const { requireAuth } = await import("@/lib/session");
-  const session = await requireAuth();
-  if (session.user.role !== "rep") return session;
-  const { rows } = await db.query(
-    `SELECT 1 FROM hearings h JOIN representatives r ON r.id = h.assigned_rep_id
-      WHERE h.id = $1 AND r.email = $2 AND r.is_active = true`,
-    [hearingId, session.user.email],
-  );
-  if (rows.length === 0)
-    throw new Error("You do not have permission to view this hearing.");
-  return session;
 }
 
 // [HSLD-13-ST3] A rep is always scoped to their own hearings from the session,

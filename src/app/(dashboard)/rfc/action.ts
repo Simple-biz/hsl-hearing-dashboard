@@ -33,6 +33,7 @@ import type {
 } from "./types";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
 
@@ -67,6 +68,7 @@ export async function getRfcPageData(
   userRole: RfcUserRole = "mr_agent",
   userId?: number,
 ): Promise<RfcPageData> {
+  await requireAnyPage("rfc");
   const permissions = deriveRfcPermissions(userRole);
 
   // Layer admin per-user overrides on top of the role default. An override
@@ -177,6 +179,7 @@ export async function getRfcPageData(
 export async function getRfcEntries(
   filters: RfcFilters,
 ): Promise<RfcPaginatedResult> {
+  await requireAnyPage("rfc");
   const params: unknown[] = [];
   const where: string[] = [];
 
@@ -571,6 +574,7 @@ export async function getRfcActivityLog(page = 1): Promise<{
   total: number;
   total_pages: number;
 }> {
+  await requireAnyPage("rfc");
   const perPage = 50;
   const offset = (page - 1) * perPage;
 
@@ -631,6 +635,7 @@ function parseRfcComments(raw: unknown): RfcComment[] {
 }
 
 export async function getRfcComments(rfcId: number): Promise<RfcComment[]> {
+  await requireAnyPage("rfc");
   try {
     const { rows } = await db.query(
       `SELECT comments FROM mr_rfc WHERE id = $1`,
@@ -646,6 +651,7 @@ export async function addRfcComment(
   rfcId: number,
   content: string,
 ): Promise<{ success: boolean; message?: string }> {
+  await requireAnyPage("rfc");
   if (!content.trim())
     return { success: false, message: "Comment cannot be empty" };
 

@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 
 // ─── Shared SQL — excludes withdrawn / dismissed ─────────────────────────────
 const WITHDRAWN_FILTER = `
@@ -55,6 +56,7 @@ export interface MrReportsData {
 // ─── Data loader ──────────────────────────────────────────────────────────────
 
 export async function getMrReportsData(month?: string): Promise<MrReportsData> {
+  await requireAnyPage("mr_reports");
   // month is expected as "YYYY-MM" or "all"
   const hasMonthFilter =
     month && month !== "all" && /^\d{4}-\d{2}$/.test(month);

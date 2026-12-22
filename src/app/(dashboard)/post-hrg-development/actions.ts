@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -103,6 +104,7 @@ export async function fetchPostHrgOptions(): Promise<{
   indicatorOptions: IndicatorOption[];
   docsNeededOptions: { value: string; color: string | null }[];
 }> {
+  await requireAnyPage("post_hrg_development");
   const [
     configRes,
     statusConfigRes,
@@ -238,6 +240,7 @@ export interface FetchPostHrgPageParams {
 export async function fetchPostHrgDevPage(
   params: FetchPostHrgPageParams,
 ): Promise<{ records: PostHrgDevRow[]; totalFiltered: number }> {
+  await requireAnyPage("post_hrg_development");
   const conditions: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -420,47 +423,12 @@ export async function fetchPostHrgDevPage(
 
 // ─── Fetch all records (non-paginated, kept for backward compat) ────────────
 
-export async function fetchPostHrgDevRecords(): Promise<PostHrgDevRow[]> {
-  const { rows } = await db.query(`
-    SELECT
-      p.id, p.hearing_id, p.record_type, p.claimant, p.hearing_date::text,
-      p.assigned_rep, p.post_hearing_status, p.type_of_docs_needed,
-      p.details, p.person_responsible,
-      p.em_sent_task_created, p.ext_letter_sent,
-      p.status, p.deadline::text, p.new_due_date::text, p.requirements,
-      p.remarks,
-      p.details_notes, p.person_responsible_notes,
-      p.em_sent_task_created_notes, p.ext_letter_sent_notes,
-      p.status_notes,
-      p.created_at::text, p.updated_at::text, p.completed_at::text,
-      p.created_by, p.updated_by,
-      p.acknowledged_at::text AS acknowledged_at,
-      p.acknowledged_by_name,
-      r.name AS representative_name,
-      r.rep_type,
-      h.claimant_link,
-      h.chronicle_link,
-      h.claim_type,
-      h.ssn_last_4,
-      h.post_hrg_notes,
-      h.post_hrg_deadline::text AS post_hrg_deadline
-    FROM post_hrg_development p
-    LEFT JOIN hearings h ON h.id = p.hearing_id
-    LEFT JOIN representatives r ON r.id = h.assigned_rep_id
-    ORDER BY
-      (p.acknowledged_at IS NULL) DESC,
-      CASE WHEN LOWER(p.status) IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc') THEN 1 ELSE 0 END ASC,
-      p.deadline ASC NULLS LAST,
-      p.created_at DESC
-  `);
-  return rows as PostHrgDevRow[];
-}
-
 // ─── Fetch stats ────────────────────────────────────────────────────────────
 
 export async function fetchPostHrgDevStats(
   recordType?: PostHrgRecordType | "all",
 ): Promise<PostHrgDevStats> {
+  await requireAnyPage("post_hrg_development");
   const where =
     recordType && recordType !== "all" ? `WHERE p.record_type = $1` : ``;
   const values = recordType && recordType !== "all" ? [recordType] : [];
@@ -496,6 +464,7 @@ export async function fetchPostHrgDevStats(
 }
 
 export async function fetchPostHrgRecordTypeCounts(): Promise<PostHrgRecordTypeCounts> {
+  await requireAnyPage("post_hrg_development");
   // Counts mirror what the main grid actually displays — terminal-status
   // rows (Completed, Records Closed) are hidden and live in their own modals.
   const { rows } = await db.query(`
@@ -522,6 +491,7 @@ export async function fetchPostHrgRecordTypeCounts(): Promise<PostHrgRecordTypeC
 export async function fetchPostHrgCompletedCount(
   statusValue: string = "completed",
 ): Promise<number> {
+  await requireAnyPage("post_hrg_development");
   const { rows } = await db.query(
     `SELECT COUNT(*)::int AS n
        FROM post_hrg_development
@@ -538,6 +508,7 @@ export async function fetchPostHrgCompletedRecords(
   recordType?: PostHrgRecordType | "all",
   statusValue: string = "completed",
 ): Promise<PostHrgDevRow[]> {
+  await requireAnyPage("post_hrg_development");
   const conditions: string[] = [`LOWER(p.status) = LOWER($1)`];
   const values: unknown[] = [statusValue];
   if (recordType && recordType !== "all") {
@@ -580,6 +551,7 @@ export async function fetchPostHrgCompletedRecords(
 // Reopen a row from any terminal-status folder — flips status back to "In Progress"
 // so it reappears in the main grid. Logged for audit.
 export async function reopenPostHrgDevRecord(id: number) {
+  await requireAnyPage("post_hrg_development");
   const { rows } = await db.query(
     `UPDATE post_hrg_development
         SET status = 'In Progress', updated_at = NOW()
@@ -622,6 +594,7 @@ export async function createPostHrgDevRecord(data: {
   created_by?: number | null;
   record_type?: PostHrgRecordType;
 }) {
+  await requireAnyPage("post_hrg_development");
   if (!data.claimant?.trim()) {
     return { success: false, message: "Claimant name is required" };
   }
@@ -711,6 +684,10 @@ export async function bulkCreatePostHrgFromHearings(
   types: PostHrgRecordType[],
   createdBy: number | null,
 ): Promise<BulkCreatePostHrgResult> {
+  {
+    const { requireFieldAccess } = await import("@/lib/field-access");
+    await requireFieldAccess("dashboard", "bulk_add_to_post_hrg");
+  }
   if (hearingIds.length === 0 || types.length === 0) {
     return { created: 0, skipped: [] };
   }
@@ -774,90 +751,6 @@ export async function bulkCreatePostHrgFromHearings(
 }
 
 // ─── Update a record ────────────────────────────────────────────────────────
-
-export async function updatePostHrgDevRecord(
-  id: number,
-  data: Partial<{
-    claimant: string;
-    hearing_date: string | null;
-    assigned_rep: string | null;
-    post_hearing_status: string | null;
-    type_of_docs_needed: string | null;
-    details: string | null;
-    person_responsible: string | null;
-    em_sent_task_created: boolean;
-    ext_letter_sent: boolean;
-    status: string | null;
-    deadline: string | null;
-    new_due_date: string | null;
-    remarks: string | null;
-    updated_by: number | null;
-  }>,
-) {
-  // Build dynamic SET clause from provided fields
-  const ALLOWED_FIELDS = [
-    "claimant",
-    "hearing_date",
-    "assigned_rep",
-    "post_hearing_status",
-    "type_of_docs_needed",
-    "details",
-    "person_responsible",
-    "em_sent_task_created",
-    "ext_letter_sent",
-    "status",
-    "deadline",
-    "new_due_date",
-    "remarks",
-    "updated_by",
-  ];
-
-  const DATE_FIELDS = ["hearing_date", "deadline", "new_due_date"];
-
-  const sets: string[] = [];
-  const values: unknown[] = [];
-  let idx = 1;
-
-  for (const [key, value] of Object.entries(data)) {
-    if (!ALLOWED_FIELDS.includes(key)) continue;
-    if (DATE_FIELDS.includes(key)) {
-      sets.push(`${key} = NULLIF($${idx}, '')::date`);
-    } else {
-      sets.push(`${key} = $${idx}`);
-    }
-    values.push(value ?? null);
-    idx++;
-  }
-
-  if (sets.length === 0) {
-    return { success: false, message: "No valid fields to update" };
-  }
-
-  values.push(id);
-  await db.query(
-    `UPDATE post_hrg_development SET ${sets.join(", ")} WHERE id = $${idx}`,
-    values,
-  );
-
-  // Get claimant name + hearing id for logging
-  const { rows } = await db.query(
-    "SELECT claimant, hearing_id FROM post_hrg_development WHERE id = $1",
-    [id],
-  );
-  const claimant = rows[0]?.claimant || `Record #${id}`;
-  const linkedHearingId = (rows[0]?.hearing_id as number | null) ?? undefined;
-
-  const { logAction } = await import("@/lib/activity-log");
-  await logAction(
-    "post_hrg_dev_updated",
-    `Updated post-hrg record for: ${claimant} (fields: ${Object.keys(data)
-      .filter((k) => ALLOWED_FIELDS.includes(k))
-      .join(", ")})`,
-    linkedHearingId,
-  );
-
-  return { success: true };
-}
 
 // ─── Update a single field (inline edit from dashboard) ─────────────────────
 
@@ -1072,6 +965,7 @@ export async function updatePostHrgDevField(
 // clears it for everyone.
 
 export async function acknowledgePostHrgDevRecord(id: number, byName?: string) {
+  await requireAnyPage("post_hrg_development");
   const { rows } = await db.query(
     `UPDATE post_hrg_development
         SET acknowledged_at = NOW(),
@@ -1160,6 +1054,7 @@ export async function importPostHrgDevRecords(data: {
   created_by: number;
   comments?: Record<string, string>; // cellRef → comment text
 }) {
+  await requireAnyPage("post_hrg_development");
   const { mapping, rows, created_by, comments } = data;
 
   let imported = 0;
@@ -1424,56 +1319,6 @@ export async function importPostHrgDevRecords(data: {
 
 // ─── Create from hearing (called when decision set to "Pending Decision") ───
 
-export async function createPostHrgDevFromHearing(hearingId: number) {
-  // Check if one already exists for this hearing
-  const { rows: existing } = await db.query(
-    "SELECT id FROM post_hrg_development WHERE hearing_id = $1 LIMIT 1",
-    [hearingId],
-  );
-  if (existing.length > 0) {
-    return { success: true, id: existing[0].id, alreadyExists: true };
-  }
-
-  // Pull data from hearing
-  const { rows } = await db.query(
-    `SELECT h.claimant, h.hearing_date::text, h.hearing_decision_status,
-            r.name AS rep_name, h.post_hrg_deadline::text
-     FROM hearings h
-     LEFT JOIN representatives r ON r.id = h.assigned_rep_id
-     WHERE h.id = $1`,
-    [hearingId],
-  );
-  if (!rows[0]) {
-    return { success: false, message: "Hearing not found" };
-  }
-
-  const h = rows[0];
-  const { rows: insertRows } = await db.query(
-    `INSERT INTO post_hrg_development (
-      hearing_id, claimant, hearing_date, assigned_rep,
-      post_hearing_status, status, deadline
-    ) VALUES ($1, $2, $3::date, $4, $5, 'Pending', $6::date)
-    RETURNING id`,
-    [
-      hearingId,
-      h.claimant,
-      h.hearing_date,
-      h.rep_name || null,
-      h.hearing_decision_status || "Pending Decision",
-      h.post_hrg_deadline || null,
-    ],
-  );
-
-  const { logAction } = await import("@/lib/activity-log");
-  await logAction(
-    "post_hrg_dev_auto_created",
-    `Auto-created post-hrg record for: ${h.claimant} (from hearing #${hearingId})`,
-    hearingId,
-  );
-
-  return { success: true, id: insertRows[0].id, alreadyExists: false };
-}
-
 // ─── Notes CRUD (per-field comment sections) ────────────────────────────────
 
 const NOTES_FIELDS = [
@@ -1495,6 +1340,7 @@ export async function fetchPostHrgDevNotes(
   recordId: number,
   field: string,
 ): Promise<string | null> {
+  await requirePostHrgRecordAccess(recordId);
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col} FROM post_hrg_development WHERE id = $1`,
@@ -1508,6 +1354,7 @@ export async function fetchPostHrgDevNotes(
 export async function fetchPostHrgDevDeadlineAndRequirements(
   recordId: number,
 ): Promise<{ deadline: string | null; requirements: string | null }> {
+  await requirePostHrgRecordAccess(recordId);
   const { rows } = await db.query(
     `SELECT deadline::text AS deadline, requirements
        FROM post_hrg_development WHERE id = $1`,
@@ -1527,6 +1374,7 @@ export async function fetchPostHrgDevDeadlineAndRequirements(
 export async function fetchPhdRelatedRecordTypes(
   hearingId: number,
 ): Promise<{ MR: boolean; POST_HRG: boolean; REP: boolean }> {
+  await requireHearingAccess(hearingId);
   const { rows } = await db.query(
     `SELECT DISTINCT record_type
        FROM post_hrg_development
@@ -1551,6 +1399,7 @@ export async function cascadePhdField(
   value: string | null,
   targets: PostHrgRecordType[],
 ): Promise<{ success: true; updated: number }> {
+  await requireHearingAccess(hearingId);
   if (!hearingId || targets.length === 0) {
     return { success: true, updated: 0 };
   }
@@ -1687,6 +1536,7 @@ export interface PhdDeadlineHistoryEntry {
 export async function fetchPhdDeadlineHistory(
   phdRowId: number,
 ): Promise<PhdDeadlineHistoryEntry[]> {
+  await requirePostHrgRecordAccess(phdRowId);
   const { rows } = await db.query(
     `SELECT deadline::text AS deadline,
             set_at::text  AS set_at,
@@ -1705,6 +1555,8 @@ export async function addPostHrgDevNote(
   noteText: string,
   userName: string,
 ) {
+  const guard = await requirePostHrgRecordAccess(recordId);
+  userName = guard.user.name || guard.user.email || "Unknown";
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, record_type, hearing_id
@@ -1795,6 +1647,7 @@ export async function deletePostHrgDevNote(
   field: string,
   noteIndex: number,
 ) {
+  await requirePostHrgRecordAccess(recordId);
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, hearing_id FROM post_hrg_development WHERE id = $1`,
@@ -1904,6 +1757,7 @@ export async function fetchPostHrgActivityLog(
     toDate?: string | null;
   } = {},
 ): Promise<{ logs: PostHrgActivityLog[]; total: number }> {
+  await requireAnyPage("post_hrg_development");
   const category: PostHrgActivityCategory = params.category ?? "all";
   const actions = ACTIONS_BY_CATEGORY[category] ?? ACTIONS_BY_CATEGORY.all;
 
