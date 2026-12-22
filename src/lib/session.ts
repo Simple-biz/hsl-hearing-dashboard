@@ -20,7 +20,7 @@ export async function getSession() {
  */
 export async function requireAuth() {
   const session = await getSession();
-  if (!session?.user) {
+  if (!session?.user || session.user.role === "inactive") {
     redirect("/login");
   }
   return session;
