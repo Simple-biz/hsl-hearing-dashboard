@@ -2892,7 +2892,9 @@ export async function getCasewellCheckData(): Promise<CasewellCheckData> {
     ),
     db.query(
       `SELECT i.id AS "itemId", i.kind, i.hearing_id AS "hearingId",
-              COALESCE(h.claimant, i.casewell_value::json->>'claimantName', '') AS claimant,
+              COALESCE(h.claimant,
+                       CASE WHEN i.kind = 'casewell_only' THEN i.casewell_value::json->>'claimantName' END,
+                       '') AS claimant,
               i.field, CASE WHEN i.kind = 'differs' THEN i.casewell_value END AS "casewellValue"
          FROM casewell_check_items i
          LEFT JOIN hearings h ON h.id = i.hearing_id
@@ -2993,12 +2995,22 @@ export async function importCasewellOnlyItems(itemIds: number[]): Promise<Casewe
          convertToEST(f.hearing_time, f.time_zone, f.hearing_date), f.city, f.state, item.casewell_client_id],
       );
       const hearingId = inserted[0].id as number;
-      await syncRepDocsStatusForHearingIds([hearingId]);
-      await db.query(`UPDATE casewell_check_items SET hearing_id = $2 WHERE id = $1`, [itemId, hearingId]);
-      await logAction("hearing_created", `Added ${f.claimant} from the Casewell Check`, hearingId);
+      // The hearing exists from here on, so the item stays applied; a later
+      // error is reported as a warning, never by reopening the item.
       result.applied++;
       if (row.placeholderTime) {
         result.notes!.push({ itemId, reason: "Casewell had no time with a time zone the dashboard uses, so the 00:00 ET placeholder was set" });
+      }
+      try {
+        await db.query(`UPDATE casewell_check_items SET hearing_id = $2 WHERE id = $1`, [itemId, hearingId]);
+        await syncRepDocsStatusForHearingIds([hearingId]);
+        await logAction("hearing_created", `Added ${f.claimant} from the Casewell Check`, hearingId);
+      } catch (e) {
+        console.error("importCasewellOnlyItems: follow-up after insert failed", itemId, hearingId, e);
+        result.notes!.push({
+          itemId,
+          reason: `Hearing added, but a follow-up step failed: ${e instanceof Error ? e.message : "unexpected error"}`,
+        });
       }
     } catch (e) {
       await reopen().catch(() => {});
