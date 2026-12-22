@@ -2941,6 +2941,11 @@ export async function getCasewellCheckData(): Promise<CasewellCheckData> {
  */
 export async function importCasewellOnlyItems(itemIds: number[]): Promise<CasewellCheckActionResult> {
   const session = await requireCasewellCheckAccess();
+  // Adding hearings needs the same canManage right updateHearing checks for Apply.
+  const { canManage } = await import("@/lib/roles");
+  if (!canManage(session.user.role as import("@/lib/roles").UserRole)) {
+    throw new Error("You do not have permission to add hearings.");
+  }
   const { casewellOnlyToHearing } = await import("@/lib/casewell-check");
   const { logAction } = await import("@/lib/activity-log");
   const { syncRepDocsStatusForHearingIds } = await import("@/lib/rep-docs-decision-sync");

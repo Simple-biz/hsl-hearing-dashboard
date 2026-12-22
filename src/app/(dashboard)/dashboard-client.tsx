@@ -4454,6 +4454,7 @@ export function DashboardClient({
       )}
       {showCasewellCheck && (
         <CasewellCheckModal
+          canApply={hasManageAccess}
           onClose={() => {
             setShowCasewellCheck(false);
             fetchPage(filters, page, pageSize, sortKey, sortDir);

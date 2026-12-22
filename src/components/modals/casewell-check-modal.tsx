@@ -100,6 +100,9 @@ function timeAgo(iso: string | null): string {
 
 const plural = (n: number, word: string) =>
   `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+// Select all can reach rows past ROW_LIMIT; say so before anything runs.
+const hiddenNote = (hidden: number) =>
+  hidden ? ` ${hidden.toLocaleString()} of them are not shown in the table.` : "";
 
 const Th = ({ children }: { children?: React.ReactNode }) => (
   <th className="px-3 py-1.5 text-left font-semibold">{children}</th>
@@ -117,7 +120,9 @@ const empty = (v: string | null | undefined) =>
 // through updateHearing ([HSLD-12-ST3]), Dismiss hides an item until
 // Casewell's value changes, Link sets the hearing's Casewell id to one of its
 // candidates. Buttons are disabled while an action runs.
-export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
+// canApply: Apply and Add write hearings, which needs canManage; without it
+// the reviewer can still Dismiss and Link.
+export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void; canApply: boolean }) {
   const [data, setData] = useState<CasewellCheckData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CheckTab>("differs");
@@ -165,12 +170,12 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
     setBusy(null);
   };
 
-  const handleApply = () => {
+  const handleApply = (hidden: number) => {
     if (!data) return;
     const rows = data.differs.filter((r) => selected.has(r.itemId));
     if (!rows.length) return;
     const hearings = new Set(rows.map((r) => r.hearingId)).size;
-    if (!confirm(`Apply Casewell's value to ${plural(rows.length, "field")} on ${plural(hearings, "hearing")}? Each change is logged like a manual edit.`)) return;
+    if (!confirm(`Apply Casewell's value to ${plural(rows.length, "field")} on ${plural(hearings, "hearing")}?${hiddenNote(hidden)} Each change is logged like a manual edit.`)) return;
     setBusy("Applying...");
     runAction(async (o) => {
       for (let i = 0; i < rows.length; i += APPLY_BATCH) {
@@ -185,10 +190,10 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const handleAdd = () => {
+  const handleAdd = (hidden: number) => {
     const ids = [...selected];
     if (!ids.length) return;
-    if (!confirm(`Add ${plural(ids.length, "hearing")} from Casewell to the dashboard?`)) return;
+    if (!confirm(`Add ${plural(ids.length, "hearing")} from Casewell to the dashboard?${hiddenNote(hidden)}`)) return;
     setBusy("Adding...");
     runAction(async (o) => {
       for (let i = 0; i < ids.length; i += APPLY_BATCH) {
@@ -202,10 +207,10 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
     });
   };
 
-  const handleDismiss = () => {
+  const handleDismiss = (hidden: number) => {
     const ids = [...selected];
     if (!ids.length) return;
-    if (!confirm(`Dismiss ${plural(ids.length, "item")}? They stay hidden until Casewell's value changes.`)) return;
+    if (!confirm(`Dismiss ${plural(ids.length, "item")}?${hiddenNote(hidden)} They stay hidden until Casewell's value changes.`)) return;
     setBusy("Dismissing...");
     runAction(async (o) => {
       o.dismissed = (await dismissCasewellItems(ids)).dismissed;
@@ -352,6 +357,8 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
     const meta = TAB_META[activeTab];
     const all = data[activeTab].length;
     const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selected.has(id));
+    const shown = new Set(filteredIds.slice(0, ROW_LIMIT));
+    const hidden = [...selected].filter((id) => !shown.has(id)).length;
     return (
       <div className="rounded-lg border overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-muted/30 border-b">
@@ -397,21 +404,22 @@ export function CasewellCheckModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setSelected(e.target.checked ? new Set(filteredIds) : new Set())}
               />
               Select all {filteredIds.length.toLocaleString()}
-              {selected.size > 0 && ` (${selected.size.toLocaleString()} selected)`}
+              {selected.size > 0 &&
+                ` (${selected.size.toLocaleString()} selected${hidden ? `, ${hidden.toLocaleString()} not shown` : ""})`}
             </label>
           )}
-          {activeTab === "differs" && (
-            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleApply}>
+          {canApply && activeTab === "differs" && (
+            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={() => handleApply(hidden)}>
               Apply selected
             </Button>
           )}
-          {activeTab === "casewellOnly" && (
-            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleAdd}>
+          {canApply && activeTab === "casewellOnly" && (
+            <Button size="sm" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={() => handleAdd(hidden)}>
               Add selected to dashboard
             </Button>
           )}
           {activeTab !== "dismissed" && (
-            <Button size="sm" variant="outline" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={handleDismiss}>
+            <Button size="sm" variant="outline" className="h-6 text-[10px]" disabled={!!busy || selected.size === 0} onClick={() => handleDismiss(hidden)}>
               Dismiss selected
             </Button>
           )}
