@@ -158,11 +158,13 @@ export function compareHearing(
     const sameMoment =
       dashTime !== "00:00" && SHARED_TIME_ZONES.has(zone) && SHARED_TIME_ZONES.has(dashZone) &&
       etMinutes(dashTime, dashZone) === etMinutes(t.time, zone);
-    if (!sameMoment) {
+    // [HSLD-12-ST5] Time and zone go together: if either zone is outside the
+    // shared set (AKT, HT, AT in Casewell; MSTA, HA in the dash), the zone
+    // can't be proposed, and a time alone would be read in the wrong zone.
+    const zonesShared = SHARED_TIME_ZONES.has(zone) && (!dashZone || SHARED_TIME_ZONES.has(dashZone));
+    if (zonesShared && !sameMoment) {
       propose("hearing_time", dashTime, t.time);
-      if (SHARED_TIME_ZONES.has(zone) && (!dashZone || SHARED_TIME_ZONES.has(dashZone))) {
-        propose("time_zone", dashZone, zone);
-      }
+      propose("time_zone", dashZone, zone);
     }
   }
 

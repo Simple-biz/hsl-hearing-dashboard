@@ -70,6 +70,11 @@ assert.deepEqual(fields(compareHearing({ ...dash, hearing_time: "11:30:00", time
 // Time zones the two systems don't share are not compared.
 assert.deepEqual(fields(compareHearing({ ...dash, time_zone: "MSTA" }, { ...cw, hearingTimezone: "MT", hearingTime: "10:30 AM MT" }, true)), []);
 assert.deepEqual(fields(compareHearing(dash, { ...cw, hearingTimezone: "AKT", hearingTime: "10:30 AM AKT" }, true)), []);
+// [HSLD-12-ST5] Different times but a zone outside the shared set: no time item either.
+assert.deepEqual(fields(compareHearing({ ...dash, hearing_time: "14:30:00" }, { ...cw, hearingTimezone: "AKT", hearingTime: "10:30 AM AKT" }, true)), []);
+assert.deepEqual(fields(compareHearing({ ...dash, hearing_time: "14:30:00" }, { ...cw, hearingTimezone: "HT", hearingTime: "9:30 AM HT" }, true)), []);
+assert.deepEqual(fields(compareHearing({ ...dash, hearing_time: "12:30:00", time_zone: "MSTA" }, { ...cw, hearingTimezone: "MT", hearingTime: "10:30 AM MT" }, true)), []);
+assert.deepEqual(fields(compareHearing({ ...dash, hearing_time: "07:30:00", time_zone: "HA" }, { ...cw, hearingTimezone: "PT", hearingTime: "10:30 AM PT" }, true)), []);
 
 // Latest hearing per client: latest date wins, ties by highest id, undated never beats dated, unlinked ignored.
 assert.deepEqual(

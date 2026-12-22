@@ -178,10 +178,14 @@ export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void;
     if (!confirm(`Apply Casewell's value to ${plural(rows.length, "field")} on ${plural(hearings, "hearing")}?${hiddenNote(hidden)} Each change is logged like a manual edit.`)) return;
     setBusy("Applying...");
     runAction(async (o) => {
-      for (let i = 0; i < rows.length; i += APPLY_BATCH) {
-        setBusy(`Applying ${Math.min(i + APPLY_BATCH, rows.length).toLocaleString()} of ${rows.length.toLocaleString()}...`);
+      for (let i = 0, end = 0; i < rows.length; i = end) {
+        // Rows come grouped by hearing; never split one across batches, so a
+        // time and zone pair reaches the server together ([HSLD-12-ST5]).
+        end = Math.min(i + APPLY_BATCH, rows.length);
+        while (end < rows.length && rows[end].hearingId === rows[end - 1].hearingId) end++;
+        setBusy(`Applying ${end.toLocaleString()} of ${rows.length.toLocaleString()}...`);
         const res = await applyCasewellItems(
-          rows.slice(i, i + APPLY_BATCH).map((r) => ({ itemId: r.itemId, expected: r.dashValue })),
+          rows.slice(i, end).map((r) => ({ itemId: r.itemId, expected: r.dashValue })),
         );
         o.applied += res.applied;
         tally(o.skipped, res.skipped);

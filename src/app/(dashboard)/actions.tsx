@@ -2720,6 +2720,7 @@ export async function applyCasewellItems(
   const { applyDecision } = await import("@/lib/casewell-check");
   const result: CasewellCheckActionResult = { applied: 0, skipped: [], failed: [] };
   const timeChanged = new Set<number>();
+  const selectedIds = new Set(items.map((i) => i.itemId));
 
   for (const { itemId, expected } of items) {
     try {
@@ -2735,6 +2736,24 @@ export async function applyCasewellItems(
       if (!item) {
         result.skipped.push({ itemId, reason: "No longer open" });
         continue;
+      }
+      // [HSLD-12-ST5] A time without its zone (or the reverse) lands on the
+      // wrong moment, so a pair is applied together or not at all.
+      const partner = item.field === "hearing_time" ? "time_zone" : item.field === "time_zone" ? "hearing_time" : null;
+      if (partner) {
+        const { rows: p } = await db.query(
+          `SELECT id, status FROM casewell_check_items
+            WHERE kind = 'differs' AND hearing_id = $1 AND field = $2 AND status IN ('open', 'dismissed')`,
+          [item.hearing_id, partner],
+        );
+        if (p[0]?.status === "dismissed") {
+          result.skipped.push({ itemId, reason: "Its time or zone pair was dismissed; dismiss this one too" });
+          continue;
+        }
+        if (p[0] && !selectedIds.has(p[0].id)) {
+          result.skipped.push({ itemId, reason: "Apply the time and zone together" });
+          continue;
+        }
       }
       const decision = applyDecision(item.current, expected, item.casewell_value);
       if (decision === "changed_since_review") {
