@@ -338,17 +338,6 @@ export function applyDecision(
   return "apply";
 }
 
-// Same offsets as the dashboard edit form's converted_time_est recalculation
-// (handleEditSave in dashboard-client.tsx), so an apply matches a manual edit.
-const HOURS_BEHIND_ET: Record<string, number> = { ET: 0, CT: 1, MT: 2, PT: 3, HA: 5, MSTA: 2 };
-
-/** Local "HH:MM" + zone to the dash's converted_time_est "HH:MM:00". */
-export function toConvertedTimeEst(time: string, zone: string): string {
-  const [h, m] = clean(time).slice(0, 5).split(":").map(Number);
-  const estH = (h + (HOURS_BEHIND_ET[clean(zone).toUpperCase()] ?? 0)) % 24;
-  return `${String(estH).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}:00`;
-}
-
 /** Casewell client ids an unlinked item offers (its candidates). */
 export function candidateIds(casewellValue: string | null): number[] {
   try {
@@ -373,7 +362,6 @@ export function casewellOnlyToHearing(casewellValue: string | null): {
     hearing_date: string;
     hearing_time: string;
     time_zone: string;
-    converted_time_est: string;
     city: string | null;
     state: string | null;
   };
@@ -403,7 +391,6 @@ export function casewellOnlyToHearing(casewellValue: string | null): {
       hearing_date: date,
       hearing_time: time,
       time_zone: tz,
-      converted_time_est: toConvertedTimeEst(time, tz),
       city: office?.city || null,
       state: office?.state || null,
     },

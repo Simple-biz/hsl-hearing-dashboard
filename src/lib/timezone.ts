@@ -1,63 +1,81 @@
 // Timezone conversion — replaces PHP convertToEST() from config.php
 
+// Hearing zone codes as stored in hearings.time_zone (plus the spellings the
+// import sheets use). MSTA is Arizona and HA is Hawaii: neither observes DST,
+// so their gap to Eastern changes with the season (MSTA +2 winter / +3 summer).
 const TIMEZONE_MAP: Record<string, string> = {
   ET: "America/New_York",
+  EST: "America/New_York",
+  EDT: "America/New_York",
   CT: "America/Chicago",
+  CST: "America/Chicago",
+  CDT: "America/Chicago",
   MT: "America/Denver",
+  MST: "America/Denver",
+  MDT: "America/Denver",
   PT: "America/Los_Angeles",
+  PST: "America/Los_Angeles",
+  PDT: "America/Los_Angeles",
+  MSTA: "America/Phoenix",
+  AKT: "America/Anchorage",
+  AKST: "America/Anchorage",
   HA: "Pacific/Honolulu",
-  MSTA: "America/Denver", // Mountain Standard Time Arizona
+  HT: "Pacific/Honolulu",
+  HST: "Pacific/Honolulu",
 };
 
+/** Minutes a zone is ahead of UTC at noon UTC on the given YYYY-MM-DD. */
+function utcOffsetMinutes(ianaZone: string, isoDate: string): number {
+  const at = new Date(`${isoDate}T12:00:00Z`);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: ianaZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(at);
+  const get = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value);
+  const wall = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"));
+  return (wall - at.getTime()) / 60_000;
+}
+
 /**
- * Convert a time string from its source timezone to Eastern Time
- * Replaces the PHP convertToEST() function
+ * The one local-time to Eastern conversion for converted_time_est
+ * ([HSLD-13-ST8]; replaces the copies in the import routes, the add and edit
+ * forms and the Casewell Check, whose fixed offsets were wrong for MSTA and HA
+ * half the year and, in two import routes, subtracted instead of adding).
+ *
+ * time: "HH:MM" or "HH:MM:SS" local wall clock. hearingDate: "YYYY-MM-DD"
+ * or a pg DATE (a Date at local midnight), used for the season; without it,
+ * today's date is used. An unknown zone is treated as Eastern (same as
+ * before). Returns "HH:MM:00".
  */
-export function convertToEST(time: string, timezone: string): string {
-  const tz = TIMEZONE_MAP[timezone];
-  if (!tz) return time;
-
-  try {
-    // Create a date with the time in the source timezone
-    const today = new Date().toISOString().split("T")[0];
-    const sourceDate = new Date(`${today}T${time}`);
-
-    // Use Intl.DateTimeFormat to convert
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-
-    // Adjust for source timezone offset
-    const sourceFormatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-
-    const sourceTime = sourceFormatter.format(sourceDate);
-    const estTime = formatter.format(sourceDate);
-
-    // Calculate offset
-    const [sH, sM] = sourceTime.split(":").map(Number);
-    const [eH, eM] = estTime.split(":").map(Number);
-    const [tH, tM] = time.split(":").map(Number);
-
-    const offsetMinutes = eH * 60 + eM - (sH * 60 + sM);
-    const totalMinutes = tH * 60 + tM + offsetMinutes;
-
-    const resultH = Math.floor((((totalMinutes % 1440) + 1440) % 1440) / 60);
-    const resultM = ((totalMinutes % 60) + 60) % 60;
-
-    return `${String(resultH).padStart(2, "0")}:${String(resultM).padStart(2, "0")}:00`;
-  } catch {
-    return time;
+export function convertToEST(
+  time: string,
+  timezone: string,
+  hearingDate?: string | Date | null,
+): string {
+  const [h, m] = time.split(":").map(Number);
+  const local = (h || 0) * 60 + (m || 0);
+  const zone = TIMEZONE_MAP[(timezone || "").trim().toUpperCase()];
+  let shift = 0;
+  if (zone) {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const given =
+      hearingDate instanceof Date && !Number.isNaN(hearingDate.getTime())
+        ? `${hearingDate.getFullYear()}-${pad(hearingDate.getMonth() + 1)}-${pad(hearingDate.getDate())}`
+        : String(hearingDate ?? "");
+    const date = /^\d{4}-\d{2}-\d{2}/.test(given)
+      ? given.slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    shift =
+      utcOffsetMinutes("America/New_York", date) - utcOffsetMinutes(zone, date);
   }
+  const total = (((local + shift) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}:00`;
 }
 
 /**

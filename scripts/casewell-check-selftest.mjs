@@ -1,7 +1,7 @@
 // [HSLD-12-ST1] Self-test for the Casewell Check comparison rules (src/lib/casewell-check.ts).
 // Run from the project root: node scripts/casewell-check-selftest.mjs
 import assert from "node:assert/strict";
-const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, toConvertedTimeEst, candidateIds, casewellOnlyToHearing } =
+const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, candidateIds, casewellOnlyToHearing } =
   await import("../src/lib/casewell-check.ts");
 
 // Office: the three shapes, plus the "don't guess" fallback.
@@ -121,9 +121,6 @@ assert.equal(applyDecision("Austin", "Austin", "Dallas"), "apply");
 assert.equal(applyDecision(null, "", "Dallas"), "apply");
 assert.equal(applyDecision("Dallas", "Austin", "Dallas"), "already_matches");
 assert.equal(applyDecision("Houston", "Austin", "Dallas"), "changed_since_review");
-assert.equal(toConvertedTimeEst("09:30", "CT"), "10:30:00");
-assert.equal(toConvertedTimeEst("13:00", "ET"), "13:00:00");
-assert.equal(toConvertedTimeEst("22:00", "PT"), "01:00:00");
 assert.deepEqual(candidateIds('[{"id":12},{"id":"13"},{"id":0}]'), [12, 13]);
 assert.deepEqual(candidateIds("not json"), []);
 
@@ -132,7 +129,7 @@ const only = (o) => JSON.stringify({ claimantName: "Ann Lee", ssnLast4: "42", cl
   hearingTime: "9:30 AM CT", hearingTimezone: "CT", office: "Dallas, TX (North)", ...o });
 assert.deepEqual(casewellOnlyToHearing(only({})), {
   fields: { claimant: "Ann Lee", ssn_last_4: "0042", claim_type: "Concurrent", hearing_date: "2027-02-01",
-    hearing_time: "09:30", time_zone: "CT", converted_time_est: "10:30:00", city: "Dallas", state: "TX" },
+    hearing_time: "09:30", time_zone: "CT", city: "Dallas", state: "TX" },
   placeholderTime: false,
 });
 const noTime = casewellOnlyToHearing(only({ hearingTime: "", office: "" }));
