@@ -73,13 +73,7 @@ export function TokenModal({ repId, repName, repEmail, onClose }: Props) {
       await fetch(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          repId,
-          repName,
-          repEmail,
-          password: generatedPw,
-          scheduleUrl: tokenInfo.url,
-        }),
+        body: JSON.stringify({ repId, password: generatedPw }),
       });
       alert("Email sent!");
       setJustGenerated(false);

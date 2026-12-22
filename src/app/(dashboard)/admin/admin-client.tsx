@@ -77,9 +77,10 @@ const ALL_ROLES = [
 
 function generatePassword() {
   const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%";
+  // Web Crypto, not Math.random ([HSLD-13-ST5]); modulo bias is negligible at 59 chars.
   return Array.from(
-    { length: 12 },
-    () => chars[Math.floor(Math.random() * chars.length)],
+    crypto.getRandomValues(new Uint32Array(12)),
+    (n) => chars[n % chars.length],
   ).join("");
 }
 
