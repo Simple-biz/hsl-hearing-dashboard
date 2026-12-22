@@ -197,13 +197,13 @@ export function PublicScheduleClient({
     (e) => e.type === "unavailable",
   ).length;
 
-  const loadData = useCallback(async (repId: number, ym: string) => {
+  const loadData = useCallback(async (linkToken: string, ym: string) => {
     setMonthLoading(true);
     const [avail, hrgs, hols, exception] = await Promise.all([
-      getPublicAvailability(repId, ym),
-      getPublicHearings(repId, ym),
+      getPublicAvailability(linkToken, ym),
+      getPublicHearings(linkToken, ym),
       getPublicHolidays(ym),
-      getScheduleDeadlineException(repId, ym),
+      getScheduleDeadlineException(linkToken, ym),
     ]);
     setAvailability(avail as AvailDay[]);
     setHearings(hrgs);
@@ -226,9 +226,9 @@ export function PublicScheduleClient({
       setAuthenticated(true);
       setRep(res.rep);
       setPassword("");
-      const tz = await getRepTimezone(res.rep.id);
+      const tz = await getRepTimezone(token);
       setRepTz(tz || "America/New_York");
-      await loadData(res.rep.id, selectedMonth);
+      await loadData(token, selectedMonth);
     } else {
       setAuthError(res.error || "Authentication failed");
     }
@@ -248,12 +248,12 @@ export function PublicScheduleClient({
     const d = new Date(year, month - 1 + dir, 1);
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     setSelectedMonth(ym);
-    await loadData(rep.id, ym);
+    await loadData(token, ym);
   };
   const handleMonthPick = async (ym: string) => {
     if (!rep) return;
     setSelectedMonth(ym);
-    await loadData(rep.id, ym);
+    await loadData(token, ym);
   };
 
   const handleDownloadHearings = async () => {
@@ -261,7 +261,7 @@ export function PublicScheduleClient({
     setDownloading(true);
     try {
       const rows = await getPublicHearingsRange(
-        rep.id,
+        token,
         downloadStart,
         downloadEnd,
       );
@@ -294,7 +294,7 @@ export function PublicScheduleClient({
   const handleTimezoneChange = async (tz: string) => {
     if (!rep) return;
     setRepTz(tz);
-    await updatePublicRepTimezone(rep.id, tz);
+    await updatePublicRepTimezone(token, tz);
     setTzSaved(true);
     setTimeout(() => setTzSaved(false), 2000);
   };
@@ -341,11 +341,11 @@ export function PublicScheduleClient({
         type: s.type === "unset" ? "unavailable" : s.type,
         timeSlots: s.timeSlots,
       }));
-      await savePublicAvailability(rep.id, selectedMonth, days, lock);
+      await savePublicAvailability(token, selectedMonth, days, lock);
       toast.success(
         lock ? "Schedule locked successfully!" : "Schedule saved successfully!",
       );
-      await loadData(rep.id, selectedMonth);
+      await loadData(token, selectedMonth);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error saving schedule");
     }
@@ -354,8 +354,8 @@ export function PublicScheduleClient({
   const handleReset = async () => {
     if (!rep || !confirm("Reset all availability for this month?")) return;
     try {
-      await resetPublicSchedule(rep.id, selectedMonth);
-      await loadData(rep.id, selectedMonth);
+      await resetPublicSchedule(token, selectedMonth);
+      await loadData(token, selectedMonth);
       toast.success("Schedule reset");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error resetting schedule");

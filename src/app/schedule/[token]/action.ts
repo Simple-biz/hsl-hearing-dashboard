@@ -73,6 +73,36 @@ export async function authenticateToken(
 const SCHEDULE_RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 /**
+ * Resolves the rep for a schedule link on the server. Every rep-scoped action
+ * below takes the URL token, never a rep id, because /schedule/ is outside the
+ * login middleware and any caller can invoke these actions directly
+ * ([HSLD-13-ST1]). Same active/not-expired rule as validateToken.
+ */
+async function repIdForToken(token: string): Promise<number> {
+  const { rows } = await db.query(
+    `SELECT rep_id FROM rep_schedule_tokens
+     WHERE token = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())`,
+    [token],
+  );
+  if (rows.length === 0)
+    throw new Error(
+      "This link is invalid or has expired. Please contact your administrator for a new link.",
+    );
+  return rows[0].rep_id;
+}
+
+async function hasDeadlineException(
+  repId: number,
+  yearMonth: string,
+): Promise<boolean> {
+  const { rows } = await db.query(
+    "SELECT 1 FROM rep_schedule_deadline_exceptions WHERE rep_id = $1 AND year_month = $2",
+    [repId, yearMonth],
+  );
+  return rows.length > 0;
+}
+
+/**
  * Self-service password reset for a rep's schedule link, for a rep who has
  * the URL but lost/forgot the password. The rep is matched by email against
  * their current active token, so an old bookmarked link still resets the
@@ -178,7 +208,8 @@ export async function requestScheduleTokenPasswordReset(
   return { success: true };
 }
 
-export async function getPublicAvailability(repId: number, yearMonth: string) {
+export async function getPublicAvailability(token: string, yearMonth: string) {
+  const repId = await repIdForToken(token);
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(yearMonth.split("-")[0]),
@@ -213,7 +244,8 @@ export async function getPublicAvailability(repId: number, yearMonth: string) {
   }));
 }
 
-export async function getPublicHearings(repId: number, yearMonth: string) {
+export async function getPublicHearings(token: string, yearMonth: string) {
+  const repId = await repIdForToken(token);
   const firstDay = `${yearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(yearMonth.split("-")[0]),
@@ -240,10 +272,11 @@ export async function getPublicHearings(repId: number, yearMonth: string) {
 // range instead of a single month, for reps who want a downloadable list
 // spanning more than one month (e.g. August through September).
 export async function getPublicHearingsRange(
-  repId: number,
+  token: string,
   startYearMonth: string,
   endYearMonth: string,
 ) {
+  const repId = await repIdForToken(token);
   const firstDay = `${startYearMonth}-01`;
   const lastDayDate = new Date(
     parseInt(endYearMonth.split("-")[0]),
@@ -281,18 +314,14 @@ export async function getPublicHolidays(
 
 /** Staff-granted exception letting a rep submit past the submission deadline for one month. */
 export async function getScheduleDeadlineException(
-  repId: number,
+  token: string,
   yearMonth: string,
 ): Promise<boolean> {
-  const { rows } = await db.query(
-    "SELECT 1 FROM rep_schedule_deadline_exceptions WHERE rep_id = $1 AND year_month = $2",
-    [repId, yearMonth],
-  );
-  return rows.length > 0;
+  return hasDeadlineException(await repIdForToken(token), yearMonth);
 }
 
 export async function savePublicAvailability(
-  repId: number,
+  token: string,
   yearMonth: string,
   days: {
     date: string;
@@ -301,6 +330,7 @@ export async function savePublicAvailability(
   }[],
   lockSchedule: boolean,
 ) {
+  const repId = await repIdForToken(token);
   // Check deadline. Compared at midnight, same as the client's
   // isPastDeadline calc, so the deadline day itself still counts as open
   // instead of the server cutting it off a full day earlier than the UI
@@ -309,7 +339,7 @@ export async function savePublicAvailability(
   const todayMidnight = new Date();
   todayMidnight.setHours(0, 0, 0, 0);
   if (todayMidnight > deadline) {
-    const hasException = await getScheduleDeadlineException(repId, yearMonth);
+    const hasException = await hasDeadlineException(repId, yearMonth);
     if (!hasException)
       throw new Error(
         "The submission deadline has passed. Contact your administrator.",
@@ -319,13 +349,14 @@ export async function savePublicAvailability(
   await saveRepAvailabilityMonth(repId, yearMonth, days, lockSchedule);
 }
 
-export async function resetPublicSchedule(repId: number, yearMonth: string) {
+export async function resetPublicSchedule(token: string, yearMonth: string) {
+  const repId = await repIdForToken(token);
   const [yr, mo] = yearMonth.split("-").map(Number);
   const deadline = getScheduleDeadline(yearMonth);
   const todayMidnight = new Date();
   todayMidnight.setHours(0, 0, 0, 0);
   if (todayMidnight > deadline) {
-    const hasException = await getScheduleDeadlineException(repId, yearMonth);
+    const hasException = await hasDeadlineException(repId, yearMonth);
     if (!hasException)
       throw new Error("The submission deadline has passed.");
   }
@@ -340,7 +371,8 @@ export async function resetPublicSchedule(repId: number, yearMonth: string) {
   );
 }
 
-export async function getRepTimezone(repId: number): Promise<string> {
+export async function getRepTimezone(token: string): Promise<string> {
+  const repId = await repIdForToken(token);
   const { rows } = await db.query(
     "SELECT timezone FROM representatives WHERE id = $1",
     [repId],
@@ -348,7 +380,7 @@ export async function getRepTimezone(repId: number): Promise<string> {
   return rows[0]?.timezone || "America/New_York";
 }
 
-export async function updatePublicRepTimezone(repId: number, timezone: string) {
+export async function updatePublicRepTimezone(token: string, timezone: string) {
   const valid = [
     "America/New_York",
     "America/Chicago",
@@ -358,6 +390,7 @@ export async function updatePublicRepTimezone(repId: number, timezone: string) {
     "Pacific/Honolulu",
   ];
   if (!valid.includes(timezone)) return;
+  const repId = await repIdForToken(token);
   await db.query("UPDATE representatives SET timezone = $1 WHERE id = $2", [
     timezone,
     repId,
