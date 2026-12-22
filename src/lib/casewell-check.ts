@@ -338,6 +338,42 @@ export function applyDecision(
   return "apply";
 }
 
+/**
+ * [HSLD-11-ST5] Unlinked hearings the sweep links on its own, as
+ * [hearingId, casewellClientId]: exactly one swept client with the same full
+ * name and SSN last 4 (the backfill's rule). No last 4, more than one match,
+ * or a Chronicle id that points at a different client leaves the hearing for
+ * the Unlinked tab. `clients` must be a complete sweep, or "exactly one" is
+ * not known.
+ */
+export function planAutoLinks(
+  clients: CasewellClientForPlan[],
+  hearings: { id: number; claimant: string | null; ssn_last_4: string | null; legacy_id: number | string | null }[],
+): [number, number][] {
+  const byName = new Map<string, number[]>();
+  const byLegacy = new Map<number, number>();
+  for (const c of clients) {
+    if (c.legacyClientId) byLegacy.set(Number(c.legacyClientId), c.id);
+    const s = last4(c.ssnLast4);
+    const n = nameKey(clean(c.claimantName));
+    if (!s || !n) continue;
+    const list = byName.get(`${n}|${s}`);
+    if (list) list.push(c.id);
+    else byName.set(`${n}|${s}`, [c.id]);
+  }
+  const links: [number, number][] = [];
+  for (const h of hearings) {
+    const s = last4(h.ssn_last_4);
+    const n = nameKey(clean(h.claimant));
+    const match = s && n ? byName.get(`${n}|${s}`) : undefined;
+    if (match?.length !== 1) continue;
+    const legacy = h.legacy_id != null ? byLegacy.get(Number(h.legacy_id)) : undefined;
+    if (legacy !== undefined && legacy !== match[0]) continue;
+    links.push([h.id, match[0]]);
+  }
+  return links;
+}
+
 /** Casewell client ids an unlinked item offers (its candidates). */
 export function candidateIds(casewellValue: string | null): number[] {
   try {

@@ -12,7 +12,42 @@
  * An open or dismissed item whose difference has gone away is marked resolved.
  */
 import { db } from "@/lib/db";
-import { planCheckItems, type CasewellClientForPlan, type DashHearingForPlan } from "@/lib/casewell-check";
+import { planAutoLinks, planCheckItems, type CasewellClientForPlan, type DashHearingForPlan } from "@/lib/casewell-check";
+
+/**
+ * [HSLD-11-ST5] Link unlinked hearings with exactly one Casewell match on full
+ * name and SSN last 4 (planAutoLinks), so new imports get their POC without a
+ * manual link. Runs before the POC update, with a complete sweep only. A
+ * hearing whose Unlinked item a reviewer dismissed is left alone. Each link is
+ * logged like a manual one, as a system entry. Returns how many were linked.
+ */
+export async function autoLinkHearings(clients: CasewellClientForPlan[]): Promise<number> {
+  const { rows } = await db.query(
+    `SELECT h.id, h.claimant, h.ssn_last_4,
+            substring(h.chronicle_link from '/clients/([0-9]+)')::bigint AS legacy_id
+       FROM hearings h
+      WHERE h.casewell_client_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM casewell_check_items i
+                         WHERE i.kind = 'unlinked' AND i.hearing_id = h.id AND i.status = 'dismissed')`,
+  );
+  const links = planAutoLinks(clients, rows);
+  if (!links.length) return 0;
+  const { rows: linked } = await db.query(
+    `WITH linked AS (
+       UPDATE hearings h SET casewell_client_id = v.client_id
+         FROM unnest($1::int[], $2::bigint[]) AS v(hearing_id, client_id)
+        WHERE h.id = v.hearing_id AND h.casewell_client_id IS NULL
+        RETURNING h.id, h.claimant, v.client_id)
+     INSERT INTO activity_log (user_id, action, description, hearing_id)
+     SELECT NULL, 'casewell_link_auto',
+            'Linked ' || COALESCE(claimant, '') || ' to Casewell client #' || client_id
+              || ' (one match on name and SSN last 4)', id
+       FROM linked
+     RETURNING hearing_id`,
+    [links.map((l) => l[0]), links.map((l) => l[1])],
+  );
+  return linked.length;
+}
 
 export interface CheckSyncSummary {
   differs: number;

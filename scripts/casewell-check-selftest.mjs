@@ -1,7 +1,7 @@
 // [HSLD-12-ST1] Self-test for the Casewell Check comparison rules (src/lib/casewell-check.ts).
 // Run from the project root: node scripts/casewell-check-selftest.mjs
 import assert from "node:assert/strict";
-const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, candidateIds, casewellOnlyToHearing } =
+const { splitOffice, mapClaimType, nameKey, parseCasewellTime, compareHearing, latestHearingIds, planCheckItems, applyDecision, candidateIds, casewellOnlyToHearing, planAutoLinks } =
   await import("../src/lib/casewell-check.ts");
 
 // Office: the three shapes, plus the "don't guess" fallback.
@@ -138,5 +138,24 @@ assert.equal(casewellOnlyToHearing(only({ hearingTime: "9:30 AM AKT", hearingTim
 assert.equal(casewellOnlyToHearing(only({ hearingDate: null })), null);
 assert.equal(casewellOnlyToHearing(only({ claimantName: "" })), null);
 assert.equal(casewellOnlyToHearing("not json"), null);
+
+// [HSLD-11-ST5] planAutoLinks: exactly one name + last 4 match, no Chronicle conflict.
+const auto = planAutoLinks(
+  [
+    client(20, { claimantName: "Gail Ross", ssnLast4: "0007", legacyClientId: 700 }),
+    client(21, { claimantName: "Hal Ito", ssnLast4: "0008" }),
+    client(22, { claimantName: "Hal Ito", ssnLast4: "0008" }),   // same name + last 4 twice: ambiguous
+    client(23, { claimantName: "Ivy Chen", ssnLast4: "0009" }),
+  ],
+  [
+    { id: 1, claimant: "ROSS, GAIL", ssn_last_4: "7", legacy_id: null },     // single match, order and padding ignored
+    { id: 2, claimant: "Hal Ito", ssn_last_4: "0008", legacy_id: null },     // ambiguous: left alone
+    { id: 3, claimant: "Ivy Chen", ssn_last_4: "", legacy_id: null },        // no last 4: left alone
+    { id: 4, claimant: "Ivy Chen", ssn_last_4: "0009", legacy_id: 700 },     // Chronicle says client 20: conflict
+    { id: 5, claimant: "Gail Ross", ssn_last_4: "0007", legacy_id: 700 },    // Chronicle agrees: linked
+    { id: 6, claimant: "Nobody Here", ssn_last_4: "0010", legacy_id: null }, // no match
+  ],
+);
+assert.deepEqual(auto, [[1, 20], [5, 20]]);
 
 console.log("casewell-check self-test passed");

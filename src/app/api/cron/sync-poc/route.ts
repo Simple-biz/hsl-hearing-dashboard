@@ -6,7 +6,7 @@ import {
   isCasewellConfigured,
 } from "@/lib/casewell";
 import type { CasewellClientForPlan } from "@/lib/casewell-check";
-import { syncCasewellCheckItems, type CheckSyncSummary } from "@/lib/casewell-check-sync";
+import { autoLinkHearings, syncCasewellCheckItems, type CheckSyncSummary } from "@/lib/casewell-check-sync";
 
 // ~120 pages at ~2s each is ~4 minutes. Fluid compute is on for this
 // project, which allows up to 800s on Pro.
@@ -114,6 +114,20 @@ export async function GET(request: Request) {
     }
   }
 
+  // [HSLD-11-ST5] Link single-match unlinked hearings first, so this run's
+  // POC update already reaches them. Needs the complete sweep for "single".
+  let autoLinked = 0;
+  if (complete) {
+    try {
+      autoLinked = await autoLinkHearings([...checkClients.values()]);
+    } catch (error) {
+      console.error(
+        "[sync-poc] Casewell auto-link skipped:",
+        error instanceof Error ? error.message : "unexpected error",
+      );
+    }
+  }
+
   const ids = [...assignees.keys()];
   const names = ids.map((id) => assignees.get(id) ?? null);
 
@@ -148,6 +162,7 @@ export async function GET(request: Request) {
     casewellClients: assignees.size,
     skipped,
     updated: rowCount ?? 0,
+    autoLinked,
     check,
     seconds: Math.round((Date.now() - started) / 1000),
   });
