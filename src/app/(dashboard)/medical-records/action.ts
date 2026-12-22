@@ -33,9 +33,6 @@ import type {
   RoundRobinState,
   MonthlyTeamStat,
   TeamStatsData,
-  NotificationItem,
-  ActivityLogItem,
-  PostHrgNote,
 } from "./types";
 
 import { db } from "@/lib/db";
@@ -1117,30 +1114,6 @@ async function createPostHrgNotification(
   } catch {
     // Never let notification creation break the mutation that called it
   }
-}
-
-// ─── Post HRG Notes helpers ───────────────────────────────────────────────────
-// Notes are stored as a JSON array in hearings.post_hrg_notes (TEXT column).
-// Canonical shape: [{ author: string; date: string; content: string }]
-// Legacy shape from dashboard: [{ user: string; date: string; note: string }]
-// post_hrg_review (BOOLEAN) is set to true whenever a note is added.
-
-function parsePostHrgNotes(raw: unknown): PostHrgNote[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
-    if (Array.isArray(parsed)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return parsed.map((n: any, i: number) => ({
-        id:          i,
-        hearing_id:  0,
-        author_name: n.author ?? n.author_name ?? n.user ?? "Unknown",
-        content:     n.content ?? n.note ?? "",
-        created_at:  n.date   ?? n.created_at  ?? new Date().toISOString(),
-      }));
-    }
-  } catch { /* fall through */ }
-  return [];
 }
 
 export async function getPostHrgHearings(

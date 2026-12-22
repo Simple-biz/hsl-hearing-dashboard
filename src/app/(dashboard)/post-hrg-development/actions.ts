@@ -421,8 +421,6 @@ export async function fetchPostHrgDevPage(
   };
 }
 
-// ─── Fetch all records (non-paginated, kept for backward compat) ────────────
-
 // ─── Fetch stats ────────────────────────────────────────────────────────────
 
 export async function fetchPostHrgDevStats(
@@ -749,8 +747,6 @@ export async function bulkCreatePostHrgFromHearings(
 
   return { created: insertRes.rows.length, skipped };
 }
-
-// ─── Update a record ────────────────────────────────────────────────────────
 
 // ─── Update a single field (inline edit from dashboard) ─────────────────────
 
@@ -1318,8 +1314,6 @@ export async function importPostHrgDevRecords(data: {
 
   return { success: true, imported, matched, errors, skipped };
 }
-
-// ─── Create from hearing (called when decision set to "Pending Decision") ───
 
 // ─── Notes CRUD (per-field comment sections) ────────────────────────────────
 
