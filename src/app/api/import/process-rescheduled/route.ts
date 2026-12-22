@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
 
@@ -84,6 +85,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { success: false, message: "Unauthorized" },
       { status: 401 },
+    );
+  // [HSLD-13-ST4] Same users as the Import pages and the compare modals.
+  if (
+    !canSeeCsvCompare(session.user.role as UserRole, Number(session.user.id))
+  )
+    return NextResponse.json(
+      { success: false, message: "Forbidden" },
+      { status: 403 },
     );
 
   const body = await req.json();
