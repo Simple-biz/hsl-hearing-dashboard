@@ -18,9 +18,17 @@ export interface HearingStatus {
   color: string;
 }
 
+export interface MonthCount {
+  month_code: string;
+  month_name: string;
+  count: number;
+}
+
 export interface AssignedRep {
   name: string;
   hearings: number;
+  /** Real per-month counts ([HSLD-13-ST10]); they add up to `hearings`. */
+  months: MonthCount[];
 }
 
 export interface RepStatusRow {
@@ -79,6 +87,8 @@ export interface ReportsData {
   statCards: StatCardData[];
   /** Total withdrawal hearing count — used in the Assigned Cases modal withdrawal row */
   withdrawalTotal: number;
+  /** Withdrawal hearings per month, adding up to withdrawalTotal */
+  withdrawalMonths: MonthCount[];
   /** All distinct years present in the dataset, descending — populates the Year filter */
   allYears: string[];
   /** All rep names across the full dataset — used to populate the Rep filter */
@@ -293,16 +303,59 @@ async function fetchAllAssignedReps(
   params.push(...dateParams);
 
   const { rows } = await db.query(
-    `SELECT r.name, COUNT(h.id)::int AS hearings
-     FROM representatives r
-     JOIN hearings h ON h.assigned_rep_id = r.id
-     WHERE ${conditions.join(" AND ")}
-     GROUP BY r.id, r.name
-     HAVING COUNT(h.id) > 0
-     ORDER BY r.name`,
+    `SELECT t.name, SUM(t.n)::int AS hearings,
+       json_agg(json_build_object('month_code', t.code, 'month_name', t.label, 'count', t.n)
+                ORDER BY t.code) AS months
+     FROM (
+       SELECT r.id, r.name,
+         TO_CHAR(h.hearing_date, 'YY-MM') AS code,
+         TO_CHAR(h.hearing_date, 'FMMonth YYYY') AS label,
+         COUNT(h.id)::int AS n
+       FROM representatives r
+       JOIN hearings h ON h.assigned_rep_id = r.id
+       WHERE ${conditions.join(" AND ")}
+       GROUP BY r.id, r.name, code, label
+     ) t
+     GROUP BY t.id, t.name
+     ORDER BY t.name`,
     params,
   );
   return rows as AssignedRep[];
+}
+
+/** Withdrawal-type hearings per month, same filters as the status chart. */
+async function fetchWithdrawalMonths(
+  repId: number | null,
+  date: DateFilterInput,
+): Promise<MonthCount[]> {
+  const conditions: string[] = [
+    "(h.hearing_decision_status LIKE 'Withdrawal%' OR h.hearing_decision_status = 'WD Clmt Deceased')",
+  ];
+  const params: unknown[] = [];
+  let idx = 1;
+
+  if (repId !== null) {
+    conditions.push(`h.assigned_rep_id = $${idx}`);
+    params.push(repId);
+    idx++;
+  }
+
+  const { clauses: dateClauses, params: dateParams } = buildDateRangeFilter(date, idx);
+  conditions.push(...dateClauses);
+  params.push(...dateParams);
+
+  const { rows } = await db.query(
+    `SELECT
+       TO_CHAR(h.hearing_date, 'YY-MM') AS month_code,
+       TO_CHAR(h.hearing_date, 'FMMonth YYYY') AS month_name,
+       COUNT(*)::int AS count
+     FROM hearings h
+     WHERE ${conditions.join(" AND ")}
+     GROUP BY month_code, month_name
+     ORDER BY month_code`,
+    params,
+  );
+  return rows as MonthCount[];
 }
 
 async function fetchAllRepStatusRows(
@@ -524,6 +577,7 @@ export async function getReportsData(
     assignedReps,
     repStatusRows,
     statCards,
+    withdrawalMonths,
     allRepsRows,
     allYearsRows,
   ] = await Promise.all([
@@ -532,6 +586,7 @@ export async function getReportsData(
     fetchAllAssignedReps(date),
     fetchAllRepStatusRows(repId, date),
     fetchStatCards(repId, date),
+    fetchWithdrawalMonths(repId, date),
     // Full unfiltered rep list for the dropdown
     db.query(
       "SELECT name FROM representatives WHERE is_active = true ORDER BY name",
@@ -545,17 +600,7 @@ export async function getReportsData(
     ),
   ]);
 
-  // Derive withdrawalTotal from hearingStatus — sum all withdrawal-type statuses
-  const WITHDRAWAL_STATUSES = [
-    "Withdrawal", "WD Clmt Deceased", "Withdrawal - No Contact",
-    "Withdrawal - UFD", "Withdrawal - Client Terminated Rep",
-    "Withdrawal - Client Working/ Doing Better/WD Hrg Req",
-    "Withdrawal - In-Person", "Withdrawal - Receiving Benefits",
-    "Withdrawal - SGA", "Withdrawal - Misc",
-  ];
-  const withdrawalTotal = hearingStatus
-    .filter((s) => WITHDRAWAL_STATUSES.includes(s.status) || s.status.startsWith("Withdrawal"))
-    .reduce((sum, s) => sum + s.count, 0);
+  const withdrawalTotal = withdrawalMonths.reduce((sum, m) => sum + m.count, 0);
 
   return {
     monthly,
@@ -564,6 +609,7 @@ export async function getReportsData(
     repStatusRows,
     statCards,
     withdrawalTotal,
+    withdrawalMonths,
     allYears: allYearsRows.rows.map((r) => String(r.year)),
     allReps:  allRepsRows.rows.map((r) => r.name as string),
   };

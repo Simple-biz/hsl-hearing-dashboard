@@ -386,6 +386,7 @@ export function ReportsClient({
   repStatusRows: initialRepStatusRows,
   statCards: initialStatCards,
   withdrawalTotal: initialWithdrawalTotal,
+  withdrawalMonths: initialWithdrawalMonths,
   allYears,
   allReps,
   userRole,
@@ -397,6 +398,7 @@ export function ReportsClient({
     repStatusRows: initialRepStatusRows,
     statCards: initialStatCards,
     withdrawalTotal: initialWithdrawalTotal,
+    withdrawalMonths: initialWithdrawalMonths,
     allYears,
     allReps,
   });
@@ -907,8 +909,8 @@ export function ReportsClient({
         open={assignedModalOpen}
         onClose={() => setAssignedModalOpen(false)}
         assignedReps={data.assignedReps}
-        monthly={data.monthly}
         withdrawalTotal={data.withdrawalTotal}
+        withdrawalMonths={data.withdrawalMonths}
       />
       <ReportMatrixModal
         key={matrixModalOpen ? "matrix-open" : "matrix-closed"}
