@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -76,6 +77,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { success: false, message: "Unauthorized" },
       { status: 401 },
+    );
+  // [HSLD-13-ST4] Same users as the Import pages and the compare modals.
+  if (
+    !canSeeCsvCompare(session.user.role as UserRole, Number(session.user.id))
+  )
+    return NextResponse.json(
+      { success: false, message: "Forbidden" },
+      { status: 403 },
     );
 
   const body = await req.json();
@@ -307,7 +316,6 @@ FROM hearings`,
     repNameSuggestions.set(csvName, scored);
     return scored;
   };
-  const debugResched: Record<string, unknown>[] = [];
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex] as string[];
@@ -400,19 +408,8 @@ FROM hearings`,
     // ── Rescheduled detection ──
     if (RESCHED_RE.test(claimant)) {
       const baseName = claimant.replace(RESCHED_RE, "").trim();
-      const debugEntry: Record<string, unknown> = {
-        claimant,
-        baseName,
-        ssn_raw: ssn,
-        ssnFormatted,
-        hearingDate,
-        hasLookup: !!crossSheetLookups[String(rowIndex)],
-        lookupSsn: crossSheetLookups[String(rowIndex)]?.ssn || null,
-      };
 
       if (!ssnFormatted) {
-        debugEntry.reason = "No SSN formatted — skipping rescheduled check";
-        debugResched.push(debugEntry);
         // Fall through to normal check
       } else {
         // Check if this EXACT rescheduled name + SSN + date already exists (true duplicate)
@@ -464,19 +461,8 @@ FROM hearings`,
               original_date: existing.hearing_date,
               original_time: existing.hearing_time,
             });
-            debugEntry.reason = "MATCHED as rescheduled";
-            debugEntry.originalId = existing.id;
-            debugResched.push(debugEntry);
             continue;
-          } else {
-            debugEntry.reason = "No original found in DB";
-            debugEntry.exactKey = `${claimant.toLowerCase()}|${ssnFormatted}`;
-            debugEntry.origKey = `${baseName.toLowerCase()}|${ssnFormatted}`;
-            debugResched.push(debugEntry);
           }
-        } else {
-          debugEntry.reason = "Already imported (exact match exists)";
-          debugResched.push(debugEntry);
         }
       }
       // If already imported or no original found, fall through to normal duplicate check
@@ -854,10 +840,8 @@ FROM hearings`,
             // before treating it as a diff — prevents free text (e.g. "CE ordered")
             // in a date column from being flagged as a deadline change.
             if (DATE_FIELDS.has(field)) {
-              console.log(`DATE_FIELD_DEBUG field=${field} val="${importVal}"`);
               const cleanVal = importVal.replace(/[.,;]+$/, "").trim();
               const parsedImport = parseDate(cleanVal);
-              console.log(`DATE_FIELD_DEBUG parsed="${parsedImport}"`);
               if (!parsedImport) continue;
               changedFields.push(field);
               fieldDiffs[field] = { old: "", new: parsedImport };
@@ -1027,6 +1011,5 @@ FROM hearings`,
     skipped_records: skippedRecords,
     rescheduled_records: rescheduledRecords,
     rep_name_suggestions,
-    debug_rescheduled: debugResched,
   });
 }
