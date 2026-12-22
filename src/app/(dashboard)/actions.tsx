@@ -119,8 +119,11 @@ export interface DashboardStats {
 async function sessionRepScope(userRole?: string, userEmail?: string) {
   const { requireAuth } = await import("@/lib/session");
   const session = await requireAuth();
-  if (session.user.role === "rep")
-    return { role: "rep", userRole: "rep", userEmail: session.user.email ?? "" };
+  if (session.user.role === "rep") {
+    // The rep filter needs the email; without one, refuse rather than show all.
+    if (!session.user.email) throw new Error("Your account has no email address. Please contact an administrator.");
+    return { role: "rep", userRole: "rep", userEmail: session.user.email };
+  }
   return { role: session.user.role, userRole, userEmail };
 }
 

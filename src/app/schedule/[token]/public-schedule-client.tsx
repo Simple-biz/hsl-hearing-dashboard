@@ -47,6 +47,9 @@ type AvailType =
   | "unavailable"
   | "custom_time"
   | "unset";
+const LINK_INVALID =
+  "This link is invalid or has expired. Please contact your administrator for a new link.";
+
 interface DayState {
   type: AvailType;
   timeSlots: { start: string; end: string }[];
@@ -197,21 +200,35 @@ export function PublicScheduleClient({
     (e) => e.type === "unavailable",
   ).length;
 
+  // The public actions throw once the link is revoked, expired or replaced
+  // ([HSLD-13-ST1]); production hides the server's message, so send the rep
+  // back to the login screen with our own text.
+  const linkFailed = useCallback(() => {
+    setAuthenticated(false);
+    setRep(null);
+    setAuthError(LINK_INVALID);
+  }, []);
+
   const loadData = useCallback(async (linkToken: string, ym: string) => {
     setMonthLoading(true);
-    const [avail, hrgs, hols, exception] = await Promise.all([
-      getPublicAvailability(linkToken, ym),
-      getPublicHearings(linkToken, ym),
-      getPublicHolidays(ym),
-      getScheduleDeadlineException(linkToken, ym),
-    ]);
-    setAvailability(avail as AvailDay[]);
-    setHearings(hrgs);
-    setHolidays(hols);
-    setHasDeadlineException(exception);
-    setEdits(buildEdits(avail as AvailDay[]));
-    setMonthLoading(false);
-  }, []);
+    try {
+      const [avail, hrgs, hols, exception] = await Promise.all([
+        getPublicAvailability(linkToken, ym),
+        getPublicHearings(linkToken, ym),
+        getPublicHolidays(ym),
+        getScheduleDeadlineException(linkToken, ym),
+      ]);
+      setAvailability(avail as AvailDay[]);
+      setHearings(hrgs);
+      setHolidays(hols);
+      setHasDeadlineException(exception);
+      setEdits(buildEdits(avail as AvailDay[]));
+    } catch {
+      linkFailed();
+    } finally {
+      setMonthLoading(false);
+    }
+  }, [linkFailed]);
 
   // Auth
   const handleLogin = async () => {
@@ -226,8 +243,14 @@ export function PublicScheduleClient({
       setAuthenticated(true);
       setRep(res.rep);
       setPassword("");
-      const tz = await getRepTimezone(token);
-      setRepTz(tz || "America/New_York");
+      try {
+        const tz = await getRepTimezone(token);
+        setRepTz(tz || "America/New_York");
+      } catch {
+        linkFailed();
+        setAuthLoading(false);
+        return;
+      }
       await loadData(token, selectedMonth);
     } else {
       setAuthError(res.error || "Authentication failed");
@@ -294,7 +317,12 @@ export function PublicScheduleClient({
   const handleTimezoneChange = async (tz: string) => {
     if (!rep) return;
     setRepTz(tz);
-    await updatePublicRepTimezone(token, tz);
+    try {
+      await updatePublicRepTimezone(token, tz);
+    } catch {
+      linkFailed();
+      return;
+    }
     setTzSaved(true);
     setTimeout(() => setTzSaved(false), 2000);
   };
