@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { convertToEST } from "@/lib/timezone";
 import { syncRepDocsStatusForHearingIds } from "@/lib/rep-docs-decision-sync";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -49,34 +50,6 @@ function parseTime(raw: string): string | null {
   return s;
 }
 
-function convertToEST(time: string | null, tz: string): string | null {
-  if (!time) return null;
-  const t = parseTime(time);
-  if (!t) return null;
-  const [h, m] = t.split(":").map(Number);
-  const offsets: Record<string, number> = {
-    ET: 0,
-    EST: 0,
-    EDT: 0,
-    CT: 1,
-    CST: 1,
-    CDT: 1,
-    MT: 2,
-    MST: 2,
-    MDT: 2,
-    PT: 3,
-    PST: 3,
-    PDT: 3,
-    AKT: 4,
-    AKST: 4,
-    HT: 5,
-    HST: 5,
-  };
-  const off = offsets[(tz || "").toUpperCase().trim()];
-  if (off === undefined) return t;
-  const adj = (((h - off) % 24) + 24) % 24;
-  return `${String(adj).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 // Importable columns (must match DB schema)
 const IMPORTABLE = new Set([
@@ -315,10 +288,13 @@ export async function POST(req: NextRequest) {
         fields.hearing_time &&
         fields.time_zone
       ) {
-        fields.converted_time_est = convertToEST(
-          fields.hearing_time as string,
-          fields.time_zone as string,
-        );
+        const localTime = parseTime(fields.hearing_time as string);
+        if (localTime)
+          fields.converted_time_est = convertToEST(
+            localTime,
+            fields.time_zone as string,
+            fields.hearing_date as string | null,
+          );
       }
 
       if (!fields.claimant || !fields.hearing_date) {

@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { convertToEST } from "@/lib/timezone";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -48,34 +49,6 @@ function parseTime(raw: string): string | null {
   return s;
 }
 
-function convertToEST(time: string | null, tz: string): string | null {
-  if (!time) return null;
-  const t = parseTime(time);
-  if (!t) return null;
-  const [h, m] = t.split(":").map(Number);
-  const offsets: Record<string, number> = {
-    ET: 0,
-    EST: 0,
-    EDT: 0,
-    CT: 1,
-    CST: 1,
-    CDT: 1,
-    MT: 2,
-    MST: 2,
-    MDT: 2,
-    PT: 3,
-    PST: 3,
-    PDT: 3,
-    AKT: 4,
-    AKST: 4,
-    HT: 5,
-    HST: 5,
-  };
-  const off = offsets[(tz || "").toUpperCase().trim()];
-  if (off === undefined) return t;
-  const adj = (((h - off) % 24) + 24) % 24;
-  return `${String(adj).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 // ─── POST /api/import/process-rescheduled ───────────────────────────────────
 
@@ -193,7 +166,7 @@ export async function POST(req: NextRequest) {
       let newConvertedTimeEst: string | null = null;
       if (newHearingTime) {
         const tz = newTimeZone || original.time_zone || "";
-        newConvertedTimeEst = convertToEST(newHearingTime, tz);
+        newConvertedTimeEst = convertToEST(newHearingTime, tz, newHearingDate);
       }
 
       // ── Insert into rescheduled_history before clearing ──

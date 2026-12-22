@@ -3,6 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
+import { convertToEST } from "@/lib/timezone";
 
 export interface HearingRow {
   id: number;
@@ -1322,23 +1323,6 @@ export async function autoAssignSingle(hearingId: number) {
   return result;
 }
 
-// ── Timezone conversion (same logic as old PHP dashboard) ──
-const TZ_MAP: Record<string, number> = {
-  ET: 0,
-  CT: 1,
-  MT: 2,
-  PT: 3,
-  HA: 5,
-  MSTA: 2,
-};
-
-function convertToEST(time: string, tz: string): string {
-  const offset = TZ_MAP[tz] ?? 0;
-  const [h, m] = time.split(":").map(Number);
-  const estH = h + offset;
-  return `${String(estH).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
-}
-
 // ── Add Hearing ──
 export async function addHearing(form: {
   claimant: string;
@@ -1360,7 +1344,7 @@ export async function addHearing(form: {
   manner_of_appearance: string;
 }) {
   await requireDashboardRule("canSeeAdminButtons", "manage hearings");
-  const converted = convertToEST(form.hearing_time, form.time_zone);
+  const converted = convertToEST(form.hearing_time, form.time_zone, form.hearing_date);
 
   const { rows } = await db.query(
     `INSERT INTO hearings (
