@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
 
@@ -79,6 +80,7 @@ export async function importRfcData(
   records: RfcImportRow[],
   mode: "skip" | "update" | "replace",
 ): Promise<ImportRfcResult> {
+  await requireAnyPage("import_rfc");
   const session = await getSession();
   const userId = session?.user?.id ?? null;
 
@@ -245,6 +247,7 @@ export interface RfcPreviewCounts {
 export async function checkRfcDuplicates(
   records: RfcImportRow[],
 ): Promise<RfcPreviewCounts> {
+  await requireAnyPage("import_rfc");
   // Load existing records keyed the same way as import
   const { rows } = await db.query(
     `SELECT

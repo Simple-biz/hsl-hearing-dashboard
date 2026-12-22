@@ -30,6 +30,14 @@ export async function fetchRescheduledHistory(params: {
   total: number;
   totalPages: number;
 }> {
+  {
+    // [HSLD-13-ST7] Same users as the dashboard button that opens it.
+    const { requireAuth } = await import("@/lib/session");
+    const { canSeeAdminButtons } = await import("@/lib/roles");
+    const session = await requireAuth();
+    if (!canSeeAdminButtons(session.user.role as import("@/lib/roles").UserRole))
+      throw new Error("You do not have permission to view rescheduled history.");
+  }
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(100, params.pageSize ?? 50);
   const offset = (page - 1) * pageSize;
