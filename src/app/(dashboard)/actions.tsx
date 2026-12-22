@@ -112,10 +112,22 @@ export interface DashboardStats {
   thisMonth: number;
 }
 
+// [HSLD-13-ST3] A rep is always scoped to their own hearings from the session,
+// whatever the browser sends. Other roles keep the role/email they pass, which
+// the dashboard's "preview as rep" uses to narrow to one rep (never widens).
+async function sessionRepScope(userRole?: string, userEmail?: string) {
+  const { requireAuth } = await import("@/lib/session");
+  const session = await requireAuth();
+  if (session.user.role === "rep")
+    return { role: "rep", userRole: "rep", userEmail: session.user.email ?? "" };
+  return { role: session.user.role, userRole, userEmail };
+}
+
 export async function fetchDashboardStats(
   userRole?: string,
   userEmail?: string,
 ): Promise<DashboardStats> {
+  ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
   let repFilter = "";
   if (userRole === "rep" && userEmail) {
     const { rows: repRows } = await db.query(
@@ -160,6 +172,7 @@ export async function fetchDashboardData(
   userRole?: string,
   userEmail?: string,
 ) {
+  ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
   let repFilter = "";
   if (userRole === "rep" && userEmail) {
     const { rows: repRows } = await db.query(
@@ -277,6 +290,8 @@ export interface FetchPageParams {
 export async function fetchHearingsPage(
   params: FetchPageParams,
 ): Promise<{ hearings: HearingRow[]; totalFiltered: number }> {
+  const scope = await sessionRepScope(params.userRole, params.userEmail);
+  params = { ...params, userRole: scope.userRole, userEmail: scope.userEmail };
   const conditions: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -2384,6 +2399,10 @@ export async function getArchivedChronicleKeys() {
 }
 
 export async function exportHearingsCsv(params: FetchPageParams) {
+  const { canExport } = await import("@/lib/roles");
+  const { role } = await sessionRepScope();
+  if (!canExport(role as import("@/lib/roles").UserRole))
+    throw new Error("You do not have permission to export hearings.");
   // Re-use the same filtering logic but without pagination
   const exportParams = { ...params, page: 1, pageSize: 999999 };
   const { hearings } = await fetchHearingsPage(exportParams);
