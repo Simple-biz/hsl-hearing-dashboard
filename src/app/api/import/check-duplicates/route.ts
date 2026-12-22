@@ -319,6 +319,8 @@ FROM hearings`,
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex] as string[];
+    // Blank sheet rows are sent to keep row positions (HSLD-13-ST9); skip them.
+    if (!row.some((c) => String(c ?? "").trim() !== "")) continue;
 
     const claimant =
       mapping.claimant !== undefined
