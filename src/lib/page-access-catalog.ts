@@ -9,6 +9,7 @@
 //
 // Role defaults live in PAGE_ACCESS (roles.ts). "allowlist" pages have NO
 // role default — access is granted only via an explicit override row.
+import { PAGE_ACCESS, type UserRole } from "@/lib/roles";
 
 // Scoped to the same pages that have per-field access management (minus
 // Dashboard, which is the app home and isn't gated). mr_reports / import_rfc
@@ -79,4 +80,15 @@ const CATALOG_KEYS = new Set<string>(PAGE_ACCESS_CATALOG.map((p) => p.key));
 /** True if `key` is an admin-overridable page (incl. hidden ones). */
 export function isPageAccessKey(key: string): key is PageAccessKey {
   return CATALOG_KEYS.has(key);
+}
+
+// [HSLD-13-ST26] Moved here from page-access.ts (which re-exports it).
+/** Role default for a page — no per-user override applied. */
+export function resolvePageRoleDefault(
+  role: UserRole,
+  pageKey: string,
+): boolean {
+  if ((ALLOWLIST_PAGES as string[]).includes(pageKey)) return false;
+  const allowed = PAGE_ACCESS[pageKey];
+  return allowed ? allowed.includes(role) : false;
 }
