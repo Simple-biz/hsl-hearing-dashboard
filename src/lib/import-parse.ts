@@ -3,11 +3,14 @@
 // rules, and the copies had drifted. One set, settled with Benedict 2026-12-24.
 // Self-test: scripts/import-parse-selftest.mjs.
 
-/** SSN last 4: the last 4 real digits, or null when fewer than 4 are given
- *  (padding "123" to "0123" would invent a digit). */
+/** SSN last 4: the last 4 real digits. A digits-only cell shorter than 4 is
+ *  a number that lost its leading zeros (CSV, or a General Excel cell), so
+ *  42 is 0042. Other short input gives null rather than an invented digit. */
 export function formatSSN(raw: unknown): string | null {
-  const digits = String(raw ?? "").replace(/\D/g, "");
-  return digits.length >= 4 ? digits.slice(-4) : null;
+  const s = String(raw ?? "").trim();
+  const digits = s.replace(/\D/g, "");
+  if (digits.length >= 4) return digits.slice(-4);
+  return /^\d{1,3}$/.test(s) ? s.padStart(4, "0") : null;
 }
 
 /** "M/D/YY", "M/D/YYYY", "YYYY-MM-DD" or an Excel serial day to "YYYY-MM-DD". */
