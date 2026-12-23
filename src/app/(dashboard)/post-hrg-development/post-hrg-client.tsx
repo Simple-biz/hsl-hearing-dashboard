@@ -1727,7 +1727,7 @@ const fmtDate = (d: string | null) => {
 
 function getHearingDateCls(dateStr: string | null): string {
   if (!dateStr) return "";
-  const today = new Date(`${todayInNewYork()}T00:00:00`);
+  const today = new Date(`${todayInNewYork()}T12:00:00`);
   const d = new Date(dateStr + "T12:00:00");
   const diffDays = Math.round(
     (d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
@@ -2338,7 +2338,7 @@ export function PostHrgClient({
   const computeDateRange = useCallback(
     (preset: string): { from: string; to: string } => {
       if (!preset || preset === "custom") return { from: "", to: "" };
-      const today = new Date(`${todayInNewYork()}T00:00:00`);
+      const today = new Date(`${todayInNewYork()}T12:00:00`);
       const iso = ymdLocal;
 
       if (preset === "yesterday") {
