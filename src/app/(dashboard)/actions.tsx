@@ -1394,7 +1394,8 @@ export async function addHearing(form: {
 // ── Email All — trigger n8n webhook for each assigned rep ──
 export async function emailAllReps(monthFilter: string) {
   await requireDashboardRule("canSeeAdminButtons", "manage hearings");
-  let where = "h.assigned_rep_id IS NOT NULL";
+  // Active reps only, the same set getEmailPreviewStats counts. [HSLD-13-ST25]
+  let where = "h.assigned_rep_id IS NOT NULL AND r.is_active = true";
   const params: string[] = [];
 
   if (monthFilter === "future") {
@@ -2088,7 +2089,7 @@ export async function bulkEmailSelected(hearingIds: number[]) {
     `SELECT DISTINCT r.id, r.name, r.email, COUNT(h.id)::int AS hearing_count
      FROM hearings h
      JOIN representatives r ON r.id = h.assigned_rep_id
-     WHERE h.id = ANY($1) AND h.assigned_rep_id IS NOT NULL
+     WHERE h.id = ANY($1) AND h.assigned_rep_id IS NOT NULL AND r.is_active = true
      GROUP BY r.id, r.name, r.email
      ORDER BY r.name`,
     [hearingIds],
