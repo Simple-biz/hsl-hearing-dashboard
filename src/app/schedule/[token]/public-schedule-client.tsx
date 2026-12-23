@@ -36,6 +36,7 @@ import {
   resetPublicSchedule,
   getRepTimezone,
   updatePublicRepTimezone,
+  validateToken,
 } from "./action";
 import type { PublicRepInfo } from "./action";
 
@@ -49,6 +50,7 @@ type AvailType =
   | "unset";
 const LINK_INVALID =
   "This link is invalid or has expired. Please contact your administrator for a new link.";
+const SESSION_ENDED = "Your session has ended. Please log in again.";
 
 interface DayState {
   type: AvailType;
@@ -201,13 +203,15 @@ export function PublicScheduleClient({
   ).length;
 
   // The public actions throw once the link is revoked, expired or replaced
-  // ([HSLD-13-ST1]); production hides the server's message, so send the rep
-  // back to the login screen with our own text.
-  const linkFailed = useCallback(() => {
+  // ([HSLD-13-ST1]), or the login session has ended ([HSLD-13-ST12]);
+  // production hides the server's message, so re-check the link and send the
+  // rep back to the login screen with our own text.
+  const linkFailed = useCallback(async () => {
     setAuthenticated(false);
     setRep(null);
-    setAuthError(LINK_INVALID);
-  }, []);
+    const check = await validateToken(token).catch(() => ({ valid: false }));
+    setAuthError(check.valid ? SESSION_ENDED : LINK_INVALID);
+  }, [token]);
 
   const loadData = useCallback(async (linkToken: string, ym: string) => {
     setMonthLoading(true);
