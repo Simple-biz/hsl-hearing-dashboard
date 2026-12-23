@@ -1706,7 +1706,22 @@ export function RfcClient(data: RfcPageData) {
       if (r && !r.success) throw new Error(r.message);
     } catch (err) {
       console.error(`[rfc] ${field} save failed, reverted`, err);
-      if (before) setEntries((prev) => prev.map((e) => (e.id === id ? before : e)));
+      // Revert only this field, so another edit to the row that did save stays.
+      if (before)
+        setEntries((prev) =>
+          prev.map((e) =>
+            e.id !== id
+              ? e
+              : field === "mr_team_id"
+                ? {
+                    ...e,
+                    mr_team_id: before.mr_team_id,
+                    team_color: before.team_color,
+                    team_name: before.team_name,
+                  }
+                : { ...e, [field]: before[field as keyof typeof before] },
+          ),
+        );
       alert("That change wasn't saved, so it was put back.");
     }
   }

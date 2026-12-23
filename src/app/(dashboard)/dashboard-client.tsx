@@ -3518,12 +3518,14 @@ export function DashboardClient({
         // Put the row back and say so, as handleUpdate does. [HSLD-13-ST27]
         console.error("Delete failed:", e);
         const back = removed as { row: HearingRow; index: number } | null;
+        // A refetch may already have brought the row back; don't add it twice.
         if (back)
-          setHearings((prev) => [
-            ...prev.slice(0, back.index),
-            back.row,
-            ...prev.slice(back.index),
-          ]);
+          setHearings((prev) =>
+            prev.some((h) => h.id === back.row.id)
+              ? prev
+              : [...prev.slice(0, back.index), back.row, ...prev.slice(back.index)],
+          );
+        // shortcut: if a refetch landed mid-delete the total is 1 high until the next fetch.
         setTotalFiltered((p) => p + 1);
         if (updateToastTimer.current) clearTimeout(updateToastTimer.current);
         setUpdateToast("⚠️ Delete failed. The hearing was put back.");
@@ -4892,7 +4894,7 @@ export function DashboardClient({
               </form>
               <div className="flex items-center justify-between border-t bg-muted/50 px-5 py-3 shrink-0">
                 <div>
-                  {hasManageAccess && (
+                  {hasManageAccess && canBulkDelete && (
                     <Button
                       variant="destructive"
                       size="sm"

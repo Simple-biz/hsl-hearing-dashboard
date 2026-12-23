@@ -201,9 +201,10 @@ const WORKFLOW_KEYS = [
 ] as const;
 
 function computeOverallStatus(row: RepDocsRow): string {
-  // Withdrawn is an override (set by import or hearing status) — preserve it.
-  if ((row.overall_status || "").toLowerCase() === "withdrawn")
-    return "Withdrawn";
+  // Decision-derived statuses (Withdrawn, Postponed, Favorable; see
+  // rep-docs-decision-sync.ts) override the checklist, so keep them. [HSLD-13-ST24]
+  if (["withdrawn", "postponed", "favorable"].includes((row.overall_status || "").toLowerCase()))
+    return row.overall_status as string;
   const flags = WORKFLOW_KEYS.map((k) => Boolean(row[k]));
   const truthy = flags.filter(Boolean).length;
   if (truthy === 0) return "Not Started";
