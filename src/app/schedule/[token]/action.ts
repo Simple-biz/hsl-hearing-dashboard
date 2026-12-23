@@ -7,6 +7,44 @@ import { getScheduleDeadline } from "@/lib/schedule-deadline";
 import { logSystemActivity } from "@/lib/activity-log";
 import { normalizeEmail, normalizedEmailSql } from "@/lib/email-match";
 import { compare } from "bcryptjs";
+import { cookies } from "next/headers";
+
+// [HSLD-13-ST12] A correct password starts a short session for that link: a
+// signed, httpOnly cookie holding the token and an expiry. Every rep-scoped
+// action below needs it as well as the token, so the URL alone is not enough.
+const SESSION_COOKIE = "hsl_schedule_session";
+const SESSION_SECONDS = 12 * 60 * 60;
+
+function signSession(payload: string): string {
+  const secret = process.env.NEXTAUTH_SECRET;
+  if (!secret) throw new Error("NEXTAUTH_SECRET is not set");
+  return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+}
+
+async function startSession(token: string) {
+  const payload = `${token}.${Date.now() + SESSION_SECONDS * 1000}`;
+  (await cookies()).set(SESSION_COOKIE, `${payload}.${signSession(payload)}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/schedule",
+    maxAge: SESSION_SECONDS,
+  });
+}
+
+async function hasSession(token: string): Promise<boolean> {
+  const value = (await cookies()).get(SESSION_COOKIE)?.value ?? "";
+  const [cookieToken, exp, sig] = value.split(".");
+  if (!cookieToken || !exp || !sig) return false;
+  const expected = Buffer.from(signSession(`${cookieToken}.${exp}`));
+  const given = Buffer.from(sig);
+  return (
+    given.length === expected.length &&
+    crypto.timingSafeEqual(given, expected) &&
+    cookieToken === token &&
+    Number(exp) > Date.now()
+  );
+}
 
 export interface PublicRepInfo {
   id: number;
@@ -58,6 +96,7 @@ export async function authenticateToken(
     "UPDATE rep_schedule_tokens SET last_accessed_at = NOW() WHERE id = $1",
     [tokenRow.id],
   );
+  await startSession(token);
 
   return {
     success: true,
@@ -79,6 +118,8 @@ const SCHEDULE_RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
  * ([HSLD-13-ST1]). Same active/not-expired rule as validateToken.
  */
 async function repIdForToken(token: string): Promise<number> {
+  if (!(await hasSession(token)))
+    throw new Error("Your session has ended. Please log in again.");
   const { rows } = await db.query(
     `SELECT rep_id FROM rep_schedule_tokens
      WHERE token = $1 AND is_active = true AND (expires_at IS NULL OR expires_at > NOW())`,
