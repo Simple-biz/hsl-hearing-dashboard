@@ -504,18 +504,21 @@ export async function fetchHearingsPage(
 
   // Sort
   let orderBy: string;
-  if (params.sortKey) {
+  // [HSLD-13-ST19] Only these columns can be sorted (the dashboard's sortable
+  // columns). sortKey comes from the browser, so an unknown key gets the
+  // default order and is never pasted into the SQL.
+  const SORT_COLUMNS: Record<string, string> = {
+    assigned_rep_id: "r.name",
+    location: "h.city",
+    hearing_date: "h.hearing_date",
+    claimant: "h.claimant",
+    alj: "h.alj",
+    hearing_decision_status: "h.hearing_decision_status",
+  };
+  const sortCol = params.sortKey ? SORT_COLUMNS[params.sortKey] : undefined;
+  if (sortCol) {
     const dir = params.sortDir === "desc" ? "DESC" : "ASC";
-    const colMap: Record<string, string> = {
-      assigned_rep_id: "r.name",
-      location: "h.city",
-      hearing_date: "h.hearing_date",
-      claimant: "h.claimant",
-      alj: "h.alj",
-      hearing_decision_status: "h.hearing_decision_status",
-    };
-    const col = colMap[params.sortKey] || `h.${params.sortKey}`;
-    orderBy = `ORDER BY ${col} ${dir} NULLS LAST`;
+    orderBy = `ORDER BY ${sortCol} ${dir} NULLS LAST`;
   } else {
     orderBy = `ORDER BY
       CASE WHEN h.claimant_link IS NULL OR h.claimant_link = '' THEN 0 ELSE 1 END ASC,
