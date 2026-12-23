@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireHearingAccess } from "@/lib/action-guards";
 
 export interface HearingRow {
   id: number;
@@ -112,10 +113,60 @@ export interface DashboardStats {
   thisMonth: number;
 }
 
+// [HSLD-13-ST3] A rep is always scoped to their own hearings from the session,
+// whatever the browser sends. Other roles keep the role/email they pass, which
+// the dashboard's "preview as rep" uses to narrow to one rep (never widens).
+async function sessionRepScope(userRole?: string, userEmail?: string) {
+  const { requireAuth } = await import("@/lib/session");
+  const session = await requireAuth();
+  if (session.user.role === "rep") {
+    // The rep filter needs the email; without one, refuse rather than show all.
+    if (!session.user.email) throw new Error("Your account has no email address. Please contact an administrator.");
+    return { role: "rep", userRole: "rep", userEmail: session.user.email };
+  }
+  return { role: session.user.role, userRole, userEmail };
+}
+
+// [HSLD-13-ST6] Each export checks its caller with the same roles.ts rule the
+// dashboard uses to show the button or modal that calls it.
+type DashboardRule =
+  | "canSeeAdminButtons"
+  | "canSeeRepStats"
+  | "canSeeCsvCompare"
+  | "canSeeActivityLog";
+async function requireDashboardRule(rule: DashboardRule, what: string) {
+  const { requireAuth } = await import("@/lib/session");
+  const roles = await import("@/lib/roles");
+  const session = await requireAuth();
+  const role = session.user.role as import("@/lib/roles").UserRole;
+  const ok =
+    rule === "canSeeCsvCompare"
+      ? roles.canSeeCsvCompare(role, Number(session.user.id))
+      : roles[rule](role);
+  if (!ok) throw new Error(`You do not have permission to ${what}.`);
+  return session;
+}
+
+// The activity log modal also opens from the MR, Patient Portal, Rep Docs and
+// RFC pages, so anyone who can open one of those may read it too.
+async function requireActivityLogAccess() {
+  const { requireAuth } = await import("@/lib/session");
+  const { canSeeActivityLog } = await import("@/lib/roles");
+  const { canUserAccessPage } = await import("@/lib/page-access");
+  const session = await requireAuth();
+  const role = session.user.role as import("@/lib/roles").UserRole;
+  if (canSeeActivityLog(role)) return session;
+  for (const page of ["medical_records", "patient_portal", "representative_docs", "rfc"])
+    if (await canUserAccessPage(Number(session.user.id), role, page)) return session;
+  throw new Error("You do not have permission to view the activity log.");
+}
+
+
 export async function fetchDashboardStats(
   userRole?: string,
   userEmail?: string,
 ): Promise<DashboardStats> {
+  ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
   let repFilter = "";
   if (userRole === "rep" && userEmail) {
     const { rows: repRows } = await db.query(
@@ -160,6 +211,7 @@ export async function fetchDashboardData(
   userRole?: string,
   userEmail?: string,
 ) {
+  ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
   let repFilter = "";
   if (userRole === "rep" && userEmail) {
     const { rows: repRows } = await db.query(
@@ -277,6 +329,8 @@ export interface FetchPageParams {
 export async function fetchHearingsPage(
   params: FetchPageParams,
 ): Promise<{ hearings: HearingRow[]; totalFiltered: number }> {
+  const scope = await sessionRepScope(params.userRole, params.userEmail);
+  params = { ...params, userRole: scope.userRole, userEmail: scope.userEmail };
   const conditions: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -450,18 +504,21 @@ export async function fetchHearingsPage(
 
   // Sort
   let orderBy: string;
-  if (params.sortKey) {
+  // [HSLD-13-ST19] Only these columns can be sorted (the dashboard's sortable
+  // columns). sortKey comes from the browser, so an unknown key gets the
+  // default order and is never pasted into the SQL.
+  const SORT_COLUMNS: Record<string, string> = {
+    assigned_rep_id: "r.name",
+    location: "h.city",
+    hearing_date: "h.hearing_date",
+    claimant: "h.claimant",
+    alj: "h.alj",
+    hearing_decision_status: "h.hearing_decision_status",
+  };
+  const sortCol = params.sortKey ? SORT_COLUMNS[params.sortKey] : undefined;
+  if (sortCol) {
     const dir = params.sortDir === "desc" ? "DESC" : "ASC";
-    const colMap: Record<string, string> = {
-      assigned_rep_id: "r.name",
-      location: "h.city",
-      hearing_date: "h.hearing_date",
-      claimant: "h.claimant",
-      alj: "h.alj",
-      hearing_decision_status: "h.hearing_decision_status",
-    };
-    const col = colMap[params.sortKey] || `h.${params.sortKey}`;
-    orderBy = `ORDER BY ${col} ${dir} NULLS LAST`;
+    orderBy = `ORDER BY ${sortCol} ${dir} NULLS LAST`;
   } else {
     orderBy = `ORDER BY
       CASE WHEN h.claimant_link IS NULL OR h.claimant_link = '' THEN 0 ELSE 1 END ASC,
@@ -524,6 +581,7 @@ export async function fetchPostHrgNotes(hearingId: number): Promise<{
   post_hrg_deadline_prev: string | null;
   post_hrg_deadline_changed_by: string | null;
 }> {
+  await requireHearingAccess(hearingId);
   const { rows } = await db.query(
     "SELECT post_hrg_notes, post_hrg_deadline::text, post_hrg_review, post_hrg_dev_status, post_hrg_requirements, post_hrg_deadline_prev::text, post_hrg_deadline_changed_by FROM hearings WHERE id = $1",
     [hearingId],
@@ -550,6 +608,7 @@ export interface PostHrgDeadlineHistoryEntry {
 export async function fetchPostHrgDeadlineHistory(
   hearingId: number,
 ): Promise<PostHrgDeadlineHistoryEntry[]> {
+  await requireHearingAccess(hearingId);
   const { rows } = await db.query(
     `SELECT deadline::text AS deadline,
             set_at::text  AS set_at,
@@ -1043,6 +1102,7 @@ export async function addDashboardPostHrgNote(
   noteText: string,
   userName: string,
 ) {
+  userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
@@ -1094,6 +1154,7 @@ export async function editDashboardPostHrgNote(
   newText: string,
   userName: string,
 ) {
+  userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
   const trimmed = newText.trim();
   if (!trimmed) {
     return {
@@ -1203,6 +1264,7 @@ export async function deleteDashboardPostHrgNote(
   hearingId: number,
   noteIndex: number,
 ) {
+  await requireHearingAccess(hearingId);
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
@@ -1266,6 +1328,7 @@ export async function deleteHearing(hearingId: number) {
 }
 
 export async function autoAssignSingle(hearingId: number) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const { assignSingleHearing } = await import("@/lib/auto-assign");
   const { logAction, getClaimantName } = await import("@/lib/activity-log");
   const { rows } = await db.query(
@@ -1321,6 +1384,7 @@ export async function addHearing(form: {
   download_type: string;
   manner_of_appearance: string;
 }) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const converted = convertToEST(form.hearing_time, form.time_zone);
 
   const { rows } = await db.query(
@@ -1370,6 +1434,7 @@ export async function addHearing(form: {
 
 // ── Email All — trigger n8n webhook for each assigned rep ──
 export async function emailAllReps(monthFilter: string) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   let where = "h.assigned_rep_id IS NOT NULL";
   const params: string[] = [];
 
@@ -1452,6 +1517,7 @@ export async function autoAssignAll(options: {
   excludeRescheduled: boolean;
   sendEmail?: boolean;
 }) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const { batchAssign, sendAssignmentNotifications } =
     await import("@/lib/auto-assign");
   const result = await batchAssign(options);
@@ -1474,6 +1540,7 @@ export async function getUnassignedHearingIds(
   monthFilter: string,
   excludeRescheduled: boolean,
 ) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   let where =
     "assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = '')";
   const params: unknown[] = [];
@@ -1507,6 +1574,7 @@ export async function autoAssignChunk(
   selectedRepIds: number[],
   distributionMode: "priority" | "balanced" | "workload",
 ) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const { assignSingleHearing } = await import("@/lib/auto-assign");
 
   // Fetch claimant names for this chunk
@@ -1550,6 +1618,7 @@ export async function unassignAll(options: {
   customAssignDate?: string;
   hearingIds?: number[];
 }) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   if (options.hearingIds && options.hearingIds.length > 0) {
     const { rowCount } = await db.query(
       "UPDATE hearings SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE id = ANY($1)",
@@ -1617,6 +1686,7 @@ export async function getUnassignedCount(
   monthFilter: string,
   excludeRescheduled = true,
 ) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   let where =
     "assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = '')";
   const params: string[] = [];
@@ -1644,24 +1714,6 @@ export async function getUnassignedCount(
   return rows[0].count as number;
 }
 
-export async function getAssignedCount(monthFilter: string) {
-  let where = "assigned_rep_id IS NOT NULL";
-  const params: string[] = [];
-
-  if (monthFilter === "future") {
-    where += " AND hearing_date >= CURRENT_DATE";
-  } else if (monthFilter !== "all" && monthFilter) {
-    where += " AND to_char(hearing_date, 'YYYY-MM') = $1";
-    params.push(monthFilter);
-  }
-
-  const { rows } = await db.query(
-    `SELECT COUNT(*)::int AS count FROM hearings WHERE ${where}`,
-    params,
-  );
-  return rows[0].count as number;
-}
-
 export interface UnassignPreviewRow {
   id: number;
   claimant: string;
@@ -1677,6 +1729,7 @@ export async function getUnassignPreview(options: {
   customAssignDate: string;
   repTypeFilter: string;
 }): Promise<UnassignPreviewRow[]> {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   let where = "h.assigned_rep_id IS NOT NULL";
   const params: unknown[] = [];
   let paramIdx = 1;
@@ -1733,6 +1786,7 @@ export async function getUnassignPreview(options: {
 
 // ── Email All Preview Stats ──
 export async function getEmailPreviewStats(monthFilter: string) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   let where = "h.assigned_rep_id IS NOT NULL AND r.is_active = true";
   const params: string[] = [];
 
@@ -1788,6 +1842,7 @@ export async function fetchActivityLog(params: {
   total: number;
   users: { id: number; name: string }[];
 }> {
+  await requireActivityLogAccess();
   const conditions: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
@@ -1982,6 +2037,7 @@ export async function fetchRepStats(params: {
     repCount: number;
   };
 }> {
+  await requireDashboardRule("canSeeRepStats", "view rep stats");
   let dateCondition = "";
   const values: unknown[] = [];
 
@@ -2148,6 +2204,7 @@ export async function bulkEmailSelected(hearingIds: number[]) {
 export async function fetchAllHearingsForCompare(
   table: "raw_hearings" | "hearings" = "raw_hearings",
 ) {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   // When comparing against the hearings table we also union in archived
   // hearings so the compare modal can call out CSV rows that were previously
   // archived (they'd otherwise fall through to "new" and get re-imported).
@@ -2196,6 +2253,7 @@ export async function fetchAllHearingsForCompare(
 // Look up the archive row id for a given original hearing id so the CSV
 // compare modal can unarchive a hearing without opening the hearings grid.
 export async function unarchiveHearingByHearingId(hearingId: number) {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { rows } = await db.query(
     "SELECT id FROM archived_hearings WHERE hearing_id = $1",
     [hearingId],
@@ -2224,6 +2282,7 @@ export async function importChronicleEntries(
     entered_hearing_level_date: string;
   }[],
 ) {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { logAction } = await import("@/lib/activity-log");
   let imported = 0;
   let skipped = 0;
@@ -2291,6 +2350,7 @@ export async function archiveChronicleEntries(
   }[],
   archivedBy: string,
 ) {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { logAction } = await import("@/lib/activity-log");
   let archived = 0;
   let skipped = 0;
@@ -2343,6 +2403,7 @@ export async function archiveChronicleEntries(
 }
 
 export async function getArchivedChronicles() {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { rows } = await db.query(
     `SELECT id, claimant, ssn_last_4, claim_type, hearing_date::text, hearing_time,
             alj, reason, archived_by, archived_at::text
@@ -2363,6 +2424,7 @@ export async function getArchivedChronicles() {
 }
 
 export async function unarchiveChronicleEntry(id: number) {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { logAction } = await import("@/lib/activity-log");
   const { rows } = await db.query(
     "SELECT claimant FROM archived_chronicles WHERE id = $1",
@@ -2376,6 +2438,7 @@ export async function unarchiveChronicleEntry(id: number) {
 
 // Fetch archived keys for filtering during compare
 export async function getArchivedChronicleKeys() {
+  await requireDashboardRule("canSeeCsvCompare", "use the compare tools");
   const { rows } = await db.query(
     `SELECT LOWER(claimant) as claimant_lower, COALESCE(LPAD(ssn_last_4, 4, '0'), '') as ssn, COALESCE(hearing_date::text, '') as hdate
      FROM archived_chronicles`,
@@ -2384,6 +2447,10 @@ export async function getArchivedChronicleKeys() {
 }
 
 export async function exportHearingsCsv(params: FetchPageParams) {
+  const { canExport } = await import("@/lib/roles");
+  const { role } = await sessionRepScope();
+  if (!canExport(role as import("@/lib/roles").UserRole))
+    throw new Error("You do not have permission to export hearings.");
   // Re-use the same filtering logic but without pagination
   const exportParams = { ...params, page: 1, pageSize: 999999 };
   const { hearings } = await fetchHearingsPage(exportParams);
@@ -2527,6 +2594,7 @@ export interface ArchivedHearingRow {
 }
 
 export async function getArchivedHearings(): Promise<ArchivedHearingRow[]> {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const { rows } = await db.query(
     `SELECT a.id, a.hearing_id, a.claimant, a.ssn_last_4,
             a.hearing_date::text, a.hearing_time::text,
@@ -2541,6 +2609,7 @@ export async function getArchivedHearings(): Promise<ArchivedHearingRow[]> {
 }
 
 export async function getArchivedHearingsCount(): Promise<number> {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   const { rows } = await db.query(
     "SELECT COUNT(*)::int AS count FROM archived_hearings",
   );
@@ -2548,6 +2617,7 @@ export async function getArchivedHearingsCount(): Promise<number> {
 }
 
 export async function unarchiveHearing(archiveId: number) {
+  await requireDashboardRule("canSeeAdminButtons", "manage hearings");
   console.log("[unarchive] START — archiveId:", archiveId);
   const { logAction } = await import("@/lib/activity-log");
 

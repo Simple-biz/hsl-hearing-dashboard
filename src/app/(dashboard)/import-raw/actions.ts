@@ -2,9 +2,14 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { requireRole } from "@/lib/session";
+
+// [HSLD-13-ST6] Same users as the Import pages; every export checks itself.
+const IMPORT_ROLES = ["system_admin", "admin"];
 
 // ── Fetch raw_hearings for CSV compare ──
 export async function fetchRawHearingsForCompare() {
+  await requireRole(IMPORT_ROLES);
   const { rows } = await db.query(
     `SELECT id, claimant, ssn_last_4, hearing_date::text, hearing_time, converted_time, rep
      FROM raw_hearings ORDER BY hearing_date DESC`,
@@ -14,6 +19,7 @@ export async function fetchRawHearingsForCompare() {
 
 // ── Get raw_hearings stats ──
 export async function getRawHearingsStats() {
+  await requireRole(IMPORT_ROLES);
   const {
     rows: [stats],
   } = await db.query(`
@@ -31,6 +37,7 @@ export async function importRawHearings(
   records: Record<string, string | null>[],
   mode: "skip" | "update" | "replace",
 ) {
+  await requireRole(IMPORT_ROLES);
   if (mode === "replace") {
     await db.query("TRUNCATE TABLE raw_hearings RESTART IDENTITY");
   }
@@ -212,64 +219,15 @@ export async function importRawHearings(
 
 // ── Clear raw_hearings ──
 export async function clearRawHearings() {
+  await requireRole(IMPORT_ROLES);
   await db.query("TRUNCATE TABLE raw_hearings RESTART IDENTITY");
   await logAction("clear_raw_hearings", "Cleared all RAW hearings data");
 }
 
 // ── Import Chronicle compare results into raw_hearings ──
-export async function importChronicleToRaw(
-  entries: Record<string, string | null>[],
-) {
-  let imported = 0;
-  let skipped = 0;
-
-  for (const e of entries) {
-    if (!e.claimant) {
-      skipped++;
-      continue;
-    }
-    try {
-      await db.query(
-        `INSERT INTO raw_hearings
-          (claimant, ssn_last_4, claim_type, hearing_date, hearing_time, time_zone,
-           claimant_location, representative_location, alj, medical_expert,
-           vocational_expert, status_date, entered_hearing_level_date, converted_time)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [
-          e.claimant,
-          e.ssn_last_4
-            ? e.ssn_last_4.replace(/\D/g, "").slice(-4).padStart(4, "0")
-            : null,
-          e.claim_type || null,
-          e.hearing_date || null,
-          e.hearing_time || null,
-          e.time_zone || "ET",
-          e.claimant_location || null,
-          e.representative_location || null,
-          e.alj || null,
-          e.medical_expert || null,
-          e.vocational_expert || null,
-          e.status_date || null,
-          e.entered_hearing_level_date || null,
-          e.converted_time || null,
-        ],
-      );
-      imported++;
-    } catch {
-      skipped++;
-    }
-  }
-
-  if (imported > 0)
-    await logAction(
-      "import_raw_hearings",
-      `Imported ${imported} entries from Chronicle CSV compare to RAW`,
-    );
-  return { imported, skipped };
-}
-
 // ── Fetch hearings (main table) for comparison ──
 export async function fetchHearingsForCompare() {
+  await requireRole(IMPORT_ROLES);
   const { rows } = await db.query(
     `SELECT id, claimant, ssn_last_4, hearing_date::text, hearing_time, converted_time_est as converted_time, 
             COALESCE((SELECT name FROM representatives WHERE id = assigned_rep_id), '') as rep

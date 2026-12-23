@@ -792,9 +792,6 @@ export function ImportClient({ userRole }: { userRole: string }) {
           allSkip.push(...result.skipped_records);
           if (result.rescheduled_records)
             allResched.push(...result.rescheduled_records);
-          if (result.debug_rescheduled?.length > 0) {
-            console.log("🔍 Rescheduled debug:", result.debug_rescheduled);
-          }
           if (result.field_change_summary) {
             for (const [f, c] of Object.entries(
               result.field_change_summary as Record<string, number>,

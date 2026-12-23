@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -426,6 +427,7 @@ export interface WinRateData {
 export async function fetchWinRateData(
   filters: WinRateFilters = {},
 ): Promise<WinRateData> {
+  await requireAnyPage("reports");
   const conditions: string[] = [
     "r.is_active = true",
     "h.hearing_decision_status IN ('Favorable', 'Partially Favorable', 'Unfavorable')",
@@ -502,6 +504,7 @@ export async function fetchWinRateData(
 export async function getReportsData(
   filters: ReportsFilters = {}
 ): Promise<ReportsData> {
+  await requireAnyPage("reports");
   // Resolve rep name → ID once; all queries reuse the same ID.
   const repId = await resolveRepId(filters.rep);
   const date: DateFilterInput = {

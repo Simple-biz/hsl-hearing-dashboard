@@ -70,17 +70,17 @@ export function TokenModal({ repId, repName, repEmail, onClose }: Props) {
     setSending(true);
     try {
       const webhookUrl = "/api/send-token-email";
-      await fetch(webhookUrl, {
+      const res = await fetch(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          repId,
-          repName,
-          repEmail,
-          password: generatedPw,
-          scheduleUrl: tokenInfo.url,
-        }),
+        body: JSON.stringify({ repId, password: generatedPw }),
       });
+      if (!res.ok) {
+        // Keep justGenerated so the password can still be copied or resent.
+        const body = await res.json().catch(() => ({}));
+        alert(`Email not sent: ${body.error || res.statusText}`);
+        return;
+      }
       alert("Email sent!");
       setJustGenerated(false);
     } catch {

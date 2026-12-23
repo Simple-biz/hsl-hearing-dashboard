@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 import { requireAuth } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
 
@@ -139,6 +140,7 @@ const FIELD_LABELS: Record<string, string> = {
 export async function fetchRepDocsAssignees(): Promise<
   RepDocsAssigneeOption[]
 > {
+  await requireAnyPage("representative_docs");
   const { rows } = await db.query(
     `SELECT id, name, bg_color FROM rep_docs_assignees
      WHERE is_active = true
@@ -148,6 +150,7 @@ export async function fetchRepDocsAssignees(): Promise<
 }
 
 export async function fetchOhoAssignees(): Promise<RepDocsAssigneeOption[]> {
+  await requireAnyPage("representative_docs");
   const { rows } = await db.query(
     `SELECT id, name, bg_color FROM oho_assignees
      WHERE is_active = true
@@ -199,6 +202,7 @@ export async function fetchRepDocsPage(params: FetchParams = {}): Promise<{
   totalFiltered: number;
   breakdown: RepDocsFilteredBreakdown;
 }> {
+  await requireAnyPage("representative_docs");
   await ensureRowsForHearings();
 
   const page = params.page ?? 1;
@@ -338,6 +342,7 @@ export async function fetchRepDocsPage(params: FetchParams = {}): Promise<{
 // ─── Stats ──────────────────────────────────────────────────────────────────
 
 export async function fetchRepDocsStats(): Promise<RepDocsStats> {
+  await requireAnyPage("representative_docs");
   await ensureRowsForHearings();
 
   const { rows } = await db.query(
@@ -568,6 +573,7 @@ export async function updateRepDocsField(
 // teams whose user accounts don't 1:1 match the `rep_docs_assignees` list.
 
 export async function acknowledgeRepDocs(id: number) {
+  await requireAnyPage("representative_docs");
   const session = await requireAuth();
   const userId = Number(session.user.id);
   const userName = session.user.name || "";
@@ -626,6 +632,7 @@ export async function updateHearingLink(
   field: "claimant_link" | "chronicle_link",
   value: string | null,
 ) {
+  await requireAnyPage("representative_docs");
   await requireAuth();
   if (field !== "claimant_link" && field !== "chronicle_link") {
     throw new Error(`Field "${field}" is not a hearing link`);
@@ -654,30 +661,6 @@ export async function updateHearingLink(
 // Clears all workflow/checker flags, timestamps, OHO assignment, and status.
 // Retains: assigned_to (rep docs assignee). claimant_link/chronicle_link/ssn_last_4
 // live on the hearings row and are preserved there by the reschedule flow.
-export async function clearRepDocsForRescheduledHearing(hearingId: number) {
-  await db.query(
-    `UPDATE representative_docs SET
-       overall_status = NULL,
-       uploaded_noh = false, uploaded_noh_at = NULL,
-       sent_repdocs_to_cl = false, sent_repdocs_to_cl_at = NULL,
-       repdocs_signed = false, repdocs_signed_at = NULL,
-       contact_ltr = false, contact_ltr_at = NULL,
-       repdocs_split = false, repdocs_split_at = NULL,
-       repdocs_uploaded_chronicle = false, repdocs_uploaded_chronicle_at = NULL,
-       oho_confirmation = false, oho_confirmation_at = NULL,
-       oho_ltr = false, oho_ltr_at = NULL,
-       oho_assigned_to = NULL,
-       checker_calendar = false,
-       checker_chronicle_claim = false,
-       checker_noh = false,
-       checker_contact_ltr = false,
-       checker_status = NULL,
-       updated_at = NOW()
-     WHERE hearing_id = $1`,
-    [hearingId],
-  );
-}
-
 // ─── Fetch recent rep-docs changes for the notification center ─────────────
 
 export interface RepDocsChange {
@@ -708,6 +691,7 @@ export async function fetchRepDocsChanges(params: {
   total: number;
   latestAt: string | null;
 }> {
+  await requireAnyPage("representative_docs");
   const session = await requireAuth();
   const currentUserId = Number(session.user.id) || null;
 
@@ -877,6 +861,7 @@ export async function fetchRepDocsChanges(params: {
 
 // Lightweight check — returns just the count of changes since a timestamp
 export async function countRepDocsChangesSince(since: string): Promise<number> {
+  await requireAnyPage("representative_docs");
   const { rows } = await db.query(
     `SELECT COUNT(*)::int AS cnt
      FROM activity_log a
@@ -898,6 +883,7 @@ export async function acknowledgeRepDocsChange(
   activityId: number,
   acknowledged: boolean,
 ): Promise<{ success: boolean }> {
+  await requireAnyPage("representative_docs");
   const session = await requireAuth();
   const userId = Number(session.user.id);
   if (!userId) return { success: false };
@@ -943,6 +929,7 @@ export async function fetchRepDocsAckLog(params: {
   total: number;
   users: { id: number; name: string }[];
 }> {
+  await requireAnyPage("representative_docs");
   await requireAuth();
 
   const conditions: string[] = [];
@@ -1050,6 +1037,7 @@ export async function addRepDocsNote(
   noteText: string,
   userName: string,
 ) {
+  await requireAnyPage("representative_docs");
   await requireAuth();
 
   const { rows } = await db.query(
@@ -1087,6 +1075,7 @@ export async function deleteRepDocsNote(
   repDocsId: number,
   noteIndex: number,
 ) {
+  await requireAnyPage("representative_docs");
   await requireAuth();
 
   const { rows } = await db.query(

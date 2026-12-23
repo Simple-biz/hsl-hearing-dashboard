@@ -33,12 +33,10 @@ import type {
   RoundRobinState,
   MonthlyTeamStat,
   TeamStatsData,
-  NotificationItem,
-  ActivityLogItem,
-  PostHrgNote,
 } from "./types";
 
 import { db } from "@/lib/db";
+import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
 
 // ─── Internal helper — writes to activity_log ────────────────────────────────
@@ -82,6 +80,7 @@ export async function getMrPivotPageData(
   userRole: UserRole = "mr_agent",
   userId?: number,
 ): Promise<MrPivotPageData> {
+  await requireAnyPage("medical_records");
   const overrides = userId
     ? await getUserFieldOverridesPlain(userId, "medical_records")
     : {};
@@ -584,6 +583,7 @@ export async function getMrPivotPageData(
 export async function getHearingsPaginated(
   filters: HearingFilters,
 ): Promise<PaginatedHearingsResult> {
+  await requireAnyPage("medical_records");
   const params: unknown[] = [];
   const where: string[] = [WITHDRAWN_FILTER];
 
@@ -890,25 +890,12 @@ export async function updateWorksheetLink(
   return { success: true };
 }
 
-export async function bulkUpdateMrStatus(
-  hearingIds: number[],
-  status: string,
-): Promise<{ success: boolean; message: string }> {
-  if (!hearingIds.length) return { success: false, message: "No hearings selected" };
-  const placeholders = hearingIds.map((_, i) => `$${i + 2}`).join(", ");
-  await db.query(
-    `UPDATE hearings SET medical_record_status = $1 WHERE id IN (${placeholders})`,
-    [status, ...hearingIds],
-  );
-  await logActivity("bulk_mr_status_updated", `Bulk updated ${hearingIds.length} hearing(s) to "${status}"`);
-  return { success: true, message: `${hearingIds.length} hearing(s) updated to "${status}"` };
-}
-
 export async function assignJeromeUrgent(): Promise<{
   success: boolean;
   message: string;
   count: number;
 }> {
+  await requireAnyPage("medical_records");
   const jerome = await db.query(`
     SELECT id FROM mr_teams WHERE team_name ILIKE '%jerome%' AND is_active = true LIMIT 1
   `);
@@ -931,6 +918,7 @@ export async function assignJeromeUrgent(): Promise<{
 }
 
 export async function getRoundRobinState(): Promise<RoundRobinState> {
+  await requireAnyPage("medical_records");
   const [rotationRows, lastAssignedRows, nextHearingRows, urgentRows] = await Promise.all([
     db.query(`
       SELECT id, team_name, team_color FROM mr_teams
@@ -993,6 +981,7 @@ export async function getTeamStats(params?: {
   dateTo?: string;
   teamId?: number | null;
 }): Promise<TeamStatsData> {
+  await requireAnyPage("medical_records");
   const extraWhere: string[] = [];
   const extraParams: unknown[] = [];
 
@@ -1076,26 +1065,9 @@ export async function getTeamStats(params?: {
   };
 }
 
-export async function getNotifications(): Promise<NotificationItem[]> {
-  try {
-    const result = await db.query(`
-      SELECT n.*, u.full_name AS created_by_name
-      FROM sync_notifications n
-      LEFT JOIN users u ON n.created_by = u.id
-      WHERE n.expires_at > NOW()
-      ORDER BY n.created_at DESC
-      LIMIT 50
-    `);
-    return result.rows as NotificationItem[];
-  } catch {
-    // sync_notifications table not yet migrated — return empty
-    return [];
-  }
-}
-
 // Called by Hearings Dashboard when a withdrawal decision is saved.
 // Writes a notification that the MR page bell polls every 30s.
-export async function createWithdrawalNotification(
+async function createWithdrawalNotification(
   hearingId: number,
   claimantName: string,
 ): Promise<void> {
@@ -1120,7 +1092,7 @@ export async function createWithdrawalNotification(
 }
 
 // Called when hearing_decision_status is set to "Post HRG Review/ Dev"
-export async function createPostHrgNotification(
+async function createPostHrgNotification(
   hearingId: number,
   claimantName: string,
 ): Promise<void> {
@@ -1144,171 +1116,10 @@ export async function createPostHrgNotification(
   }
 }
 
-export async function getActivityLog(params: {
-  type?: string;
-  date_from?: string;
-  date_to?: string;
-  page?: number;
-  excludeSystemAdmin?: boolean;
-}): Promise<{ items: ActivityLogItem[]; total: number }> {
-  const where: string[] = [
-    `a.action IN ('mr_status_updated','mr_team_assigned','mr_link_updated','decision_status_updated','moa_updated','five_day_notice_updated','task_assigned_updated','credited_updated','bulk_mr_team_assigned','bulk_mr_status_updated','urgent_team_assigned','post_hrg_deadline_updated')`,
-  ];
-  const qParams: unknown[] = [];
-
-  // Exempt system_admin (user id=1) by default — matches dashboard activity log behaviour
-  if (params.excludeSystemAdmin !== false) {
-    where.push(`u.role != 'system_admin'`);
-  }
-
-  if (params.type) {
-    qParams.push(params.type);
-    where.push(`a.action = $${qParams.length}`);
-  }
-  if (params.date_from) {
-    qParams.push(params.date_from);
-    where.push(`a.created_at >= $${qParams.length}`);
-  }
-  if (params.date_to) {
-    qParams.push(params.date_to);
-    where.push(`a.created_at <= $${qParams.length}`);
-  }
-
-  const whereClause = `WHERE ${where.join(" AND ")}`;
-  const page = Math.max(1, params.page ?? 1);
-  const perPage = 50;
-  const offset = (page - 1) * perPage;
-
-  const [countResult, itemsResult] = await Promise.all([
-    db.query(`SELECT COUNT(*) AS cnt FROM activity_log a ${whereClause}`, qParams),
-    db.query(
-      `SELECT a.*, u.full_name AS user_name, u.role AS user_role
-       FROM activity_log a
-       JOIN users u ON a.user_id = u.id
-       ${whereClause}
-       ORDER BY a.created_at DESC
-       LIMIT ${perPage} OFFSET ${offset}`,
-      qParams,
-    ),
-  ]);
-
-  return {
-    items: itemsResult.rows as ActivityLogItem[],
-    total: Number(countResult.rows[0]?.cnt ?? 0),
-  };
-}
-
-// ─── Post HRG Notes helpers ───────────────────────────────────────────────────
-// Notes are stored as a JSON array in hearings.post_hrg_notes (TEXT column).
-// Canonical shape: [{ author: string; date: string; content: string }]
-// Legacy shape from dashboard: [{ user: string; date: string; note: string }]
-// post_hrg_review (BOOLEAN) is set to true whenever a note is added.
-
-function parsePostHrgNotes(raw: unknown): PostHrgNote[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(typeof raw === "string" ? raw : JSON.stringify(raw));
-    if (Array.isArray(parsed)) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      return parsed.map((n: any, i: number) => ({
-        id:          i,
-        hearing_id:  0,
-        author_name: n.author ?? n.author_name ?? n.user ?? "Unknown",
-        content:     n.content ?? n.note ?? "",
-        created_at:  n.date   ?? n.created_at  ?? new Date().toISOString(),
-      }));
-    }
-  } catch { /* fall through */ }
-  return [];
-}
-
-export async function getPostHrgNotes(hearingId: number): Promise<PostHrgNote[]> {
-  try {
-    const { rows } = await db.query(
-      `SELECT post_hrg_notes FROM hearings WHERE id = $1`,
-      [hearingId],
-    );
-    return parsePostHrgNotes(rows[0]?.post_hrg_notes);
-  } catch {
-    return [];
-  }
-}
-
-export async function addPostHrgNote(
-  hearingId: number,
-  content: string,
-): Promise<{ success: boolean; message?: string }> {
-  if (!content.trim()) return { success: false, message: "Note cannot be empty" };
-
-  const session = await getSession();
-
-  // Server-side permission check — per PDF matrix, Post HRG Notes Edit:
-  // system_admin, admin, manager, mr_admin, mr_lead, mr_agent, post_hearing_admin, post_hearing_staff
-  const allowedRoles = [
-    "system_admin", "admin", "manager",
-    "mr_admin", "mr_lead", "mr_agent",
-    "post_hearing_admin", "post_hearing_staff",
-  ];
-  const userRole = session?.user?.role;
-  if (!userRole || !allowedRoles.includes(userRole)) {
-    return { success: false, message: "You do not have permission to add notes" };
-  }
-
-  // Resolve author name: session.user.name (from auth.ts), fall back to DB lookup
-  let authorName = session?.user?.name;
-  if (!authorName && session?.user?.id) {
-    const { rows: userRows } = await db.query(
-      `SELECT full_name FROM users WHERE id = $1`,
-      [session.user.id],
-    );
-    authorName = userRows[0]?.full_name ?? "Unknown";
-  }
-  if (!authorName) authorName = "Unknown";
-
-  const newNote = JSON.stringify({ author: authorName, date: new Date().toISOString(), content: content.trim() });
-
-  // Atomic prepend — avoids read-modify-write race condition.
-  // The CASE handles all possible states of post_hrg_notes:
-  //   NULL / empty / '[]' → initialize as new single-element array
-  //   Valid JSON array (starts with '[') → prepend by splicing off the leading '[' and inserting new note + comma
-  //   Anything else (legacy plain text, "true", malformed) → start fresh array with new note
-  await db.query(
-    `UPDATE hearings
-        SET post_hrg_notes = CASE
-              WHEN post_hrg_notes IS NULL OR post_hrg_notes = '' OR post_hrg_notes = '[]'
-              THEN ('[' || $1 || ']')
-              WHEN post_hrg_notes LIKE '[{%'
-              THEN ('[' || $1 || ',' || substring(post_hrg_notes from 2))
-              ELSE ('[' || $1 || ']')
-            END,
-            post_hrg_review = true,
-            updated_at = NOW()
-      WHERE id = $2`,
-    [newNote, hearingId],
-  );
-
-  await logActivity("post_hrg_note_added", `Post HRG note added for Hearing #${hearingId}`);
-  return { success: true };
-}
-
-export async function updatePostHrgDeadline(
-  hearingId: number,
-  deadline: string,
-): Promise<{ success: boolean }> {
-  await db.query(
-    `UPDATE hearings SET post_hrg_deadline = $1 WHERE id = $2`,
-    [deadline, hearingId],
-  );
-  await logActivity(
-    "post_hrg_deadline_updated",
-    `Post HRG deadline ${deadline ? `set to "${deadline}"` : "cleared"} for Hearing #${hearingId}`,
-  );
-  return { success: true };
-}
-
 export async function getPostHrgHearings(
   filters: HearingFilters,
 ): Promise<PaginatedHearingsResult> {
+  await requireAnyPage("medical_records");
   const page    = Math.max(1, filters.page ?? 1);
   const perPage = Number(filters.per_page ?? 50);
   const offset  = (page - 1) * perPage;
@@ -1397,6 +1208,7 @@ export async function getWithdrawnHearings(filters: {
   search?: string;
   per_page?: number;
 }): Promise<{ hearings: Hearing[]; total: number; total_pages: number }> {
+  await requireAnyPage("medical_records");
   const page    = Math.max(1, filters.page ?? 1);
   const perPage = filters.per_page ?? 50;
   const offset  = (page - 1) * perPage;
@@ -1450,39 +1262,3 @@ export async function getWithdrawnHearings(filters: {
   };
 }
 
-export async function getCardStats(
-  type: "no_specialist" | "no_task",
-  year?: string,
-  month?: string,
-): Promise<{ count: number; nextHearing: { claimant: string; hearing_date: string } | null }> {
-  const where: string[] = [
-    `(medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)`,
-    type === "no_specialist"
-      ? "mr_team_id IS NULL"
-      : "(task_assigned IS NULL OR task_assigned = false)",
-  ];
-  const params: unknown[] = [];
-
-  if (year && month) {
-    params.push(`${year}-${month.padStart(2, "0")}`);
-    where.push(`TO_CHAR(hearing_date, 'YYYY-MM') = $${params.length}`);
-  } else if (year) {
-    params.push(year);
-    where.push(`EXTRACT(YEAR FROM hearing_date)::text = $${params.length}`);
-  }
-
-  const whereClause = `WHERE ${where.join(" AND ")}`;
-
-  const [countResult, nextResult] = await Promise.all([
-    db.query(`SELECT COUNT(*) AS cnt FROM hearings ${whereClause}`, params),
-    db.query(
-      `SELECT claimant, hearing_date::text FROM hearings ${whereClause} ORDER BY hearing_date ASC LIMIT 1`,
-      params,
-    ),
-  ]);
-
-  return {
-    count: Number(countResult.rows[0]?.cnt ?? 0),
-    nextHearing: nextResult.rows[0] ?? null,
-  };
-}

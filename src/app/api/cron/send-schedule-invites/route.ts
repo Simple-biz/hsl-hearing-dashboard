@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { randomPassword } from "@/lib/random-password";
 
 // One bcrypt hash plus one webhook call per rep takes ~5s, mostly waiting
 // on n8n. Run one after another, ~59 reps passed Vercel's 300s default and
@@ -44,14 +45,6 @@ const BATCH_SIZE = 5;
  * a summary after every run, listing any reps that failed. Sent through
  * the n8n workflow's existing "generic" branch.
  */
-
-function generateRandomPassword(length: number): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  let result = "";
-  for (let i = 0; i < length; i++)
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  return result;
-}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -178,7 +171,7 @@ export async function GET(request: Request) {
         return;
       }
 
-      const password = generateRandomPassword(8);
+      const password = randomPassword(8);
       const token = crypto.randomBytes(32).toString("hex");
       const passwordHash = await bcryptjs.hash(password, 10);
 

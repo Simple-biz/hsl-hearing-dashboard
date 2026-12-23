@@ -1,6 +1,24 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { redirect } from "next/navigation";
+import { requireAuth } from "@/lib/session";
+import { canUserAccessPage } from "@/lib/page-access";
+import type { UserRole } from "@/lib/roles";
+import { randomPassword, PASSWORD_CHARS } from "@/lib/random-password";
+
+// [HSLD-13-ST5] Every export here is callable directly, so each checks that
+// the caller may use the Representatives page. The page shows every button
+// to everyone who can open it, so this keeps today's behavior for them; the
+// stricter per-action REP_DASHBOARD_ACTIONS lists in roles.ts are not
+// enforced anywhere yet and are a separate decision.
+async function requireRepPage() {
+  const session = await requireAuth();
+  const role = session.user.role as UserRole;
+  if (!(await canUserAccessPage(Number(session.user.id), role, "representatives")))
+    redirect("/");
+  return session;
+}
 
 export interface RepDetail {
   id: number;
@@ -24,6 +42,7 @@ export interface RepDetail {
 }
 
 export async function getRepDashboardData() {
+  await requireRepPage();
   const { rows } = await db.query(
     `SELECT r.*,
        (SELECT COUNT(*)::int FROM hearings h WHERE h.assigned_rep_id = r.id
@@ -50,6 +69,7 @@ export async function saveRep(data: {
   /** Optional alternate names. Trimmed, blanks removed before write. */
   name_aliases?: string[];
 }) {
+  await requireRepPage();
   const { logAction } = await import("@/lib/activity-log");
   const aliases = Array.isArray(data.name_aliases)
     ? data.name_aliases.map((a) => String(a || "").trim()).filter(Boolean)
@@ -94,6 +114,7 @@ export async function saveRep(data: {
 }
 
 export async function toggleRepActive(repId: number, active: boolean) {
+  await requireRepPage();
   await db.query("UPDATE representatives SET is_active = $1 WHERE id = $2", [
     active,
     repId,
@@ -110,6 +131,7 @@ export async function toggleRepActive(repId: number, active: boolean) {
 }
 
 export async function deleteRep(repId: number) {
+  await requireRepPage();
   const { logAction } = await import("@/lib/activity-log");
   const { rows } = await db.query(
     "SELECT name FROM representatives WHERE id = $1",
@@ -123,6 +145,7 @@ export async function updateHearingRestriction(
   repId: number,
   restriction: string,
 ) {
+  await requireRepPage();
   await db.query(
     "UPDATE representatives SET hearing_restriction = $1 WHERE id = $2",
     [restriction, repId],
@@ -150,6 +173,7 @@ export interface TokenInfo {
 }
 
 export async function getRepToken(repId: number): Promise<TokenInfo> {
+  await requireRepPage();
   const baseUrl =
     process.env.NEXT_PUBLIC_APP_URL || "https://hearings.hogansmith.com";
   const { rows } = await db.query(
@@ -172,6 +196,16 @@ export async function getRepToken(repId: number): Promise<TokenInfo> {
 }
 
 export async function generateToken(
+  repId: number,
+  password: string,
+  expiresAt?: string,
+) {
+  await requireRepPage();
+  return createToken(repId, password, expiresAt);
+}
+
+// Unguarded core, so bulkGenerateTokens checks its caller once, not per rep.
+async function createToken(
   repId: number,
   password: string,
   expiresAt?: string,
@@ -200,6 +234,7 @@ export async function generateToken(
 }
 
 export async function revokeRepToken(repId: number) {
+  await requireRepPage();
   const { rowCount } = await db.query(
     "UPDATE rep_schedule_tokens SET is_active = false WHERE rep_id = $1 AND is_active = true",
     [repId],
@@ -217,6 +252,7 @@ export async function revokeRepToken(repId: number) {
 }
 
 export async function revokeAllTokens() {
+  await requireRepPage();
   const { rowCount } = await db.query(
     "UPDATE rep_schedule_tokens SET is_active = false WHERE is_active = true",
   );
@@ -232,14 +268,7 @@ function generateRandomPassword(
   length: number,
   type: "alphanumeric" | "numbers",
 ): string {
-  const chars =
-    type === "numbers"
-      ? "0123456789"
-      : "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  let result = "";
-  for (let i = 0; i < length; i++)
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  return result;
+  return randomPassword(length, type === "numbers" ? "0123456789" : PASSWORD_CHARS);
 }
 
 export interface BulkResult {
@@ -263,6 +292,7 @@ export async function bulkGenerateTokens(options: {
   emailsSent: number;
   results: BulkResult[];
 }> {
+  await requireRepPage();
   const { rows: reps } = await db.query(
     "SELECT id, name, email FROM representatives WHERE is_active = true ORDER BY name",
   );
@@ -298,7 +328,7 @@ export async function bulkGenerateTokens(options: {
         options.passwordLength,
         options.passwordType,
       );
-      const res = await generateToken(rep.id, password, options.expiresAt);
+      const res = await createToken(rep.id, password, options.expiresAt);
       results.push({
         name: rep.name,
         email: rep.email || "",
