@@ -131,3 +131,19 @@ export function formatSSN(ssn: string): string {
   }
   return digits;
 }
+
+/** Today's date where the firm works (New York), as "YYYY-MM-DD" ([HSLD-13-ST16]).
+ *  Server clocks run in UTC, so `new Date().toISOString()` turns over at 7-8 PM ET. */
+export function todayInNewYork(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/** "YYYY-MM-DD" from a Date's own calendar fields (no UTC shift). */
+export function ymdLocal(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

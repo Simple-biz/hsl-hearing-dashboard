@@ -373,13 +373,14 @@ export async function fetchHearingsPage(
 
   // Date presets
   if (params.datePreset && params.datePreset !== "custom") {
-    const today = new Date().toISOString().split("T")[0];
+    const { todayInNewYork, ymdLocal } = await import("@/lib/timezone");
+    const today = todayInNewYork();
     const addDays = (d: Date, n: number) => {
       const r = new Date(d);
       r.setDate(r.getDate() + n);
-      return r.toISOString().split("T")[0];
+      return ymdLocal(r);
     };
-    const d = new Date();
+    const d = new Date(`${today}T12:00:00`);
     switch (params.datePreset) {
       case "today":
         conditions.push(`h.hearing_date = $${idx}::date`);
@@ -412,9 +413,7 @@ export async function fetchHearingsPage(
       }
       case "this-month": {
         const first = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-        const last = new Date(d.getFullYear(), d.getMonth() + 1, 0)
-          .toISOString()
-          .split("T")[0];
+        const last = ymdLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0));
         conditions.push(
           `h.hearing_date >= $${idx}::date AND h.hearing_date <= $${idx + 1}::date`,
         );
@@ -424,8 +423,10 @@ export async function fetchHearingsPage(
       }
       case "next-30":
         conditions.push(
-          "h.hearing_date >= CURRENT_DATE AND h.hearing_date <= CURRENT_DATE + 30",
+          `h.hearing_date >= $${idx}::date AND h.hearing_date <= $${idx + 1}::date`,
         );
+        values.push(today, addDays(d, 30));
+        idx += 2;
         break;
     }
   }

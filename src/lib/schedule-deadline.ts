@@ -23,3 +23,14 @@ export function getScheduleDeadline(yearMonth: string): Date {
   const adjustedMonth = deadlineMonth <= 0 ? deadlineMonth + 12 : deadlineMonth;
   return new Date(deadlineYear, adjustedMonth - 1, 20);
 }
+
+/** Whole days from `today` ("YYYY-MM-DD", pass todayInNewYork()) to the
+ *  deadline; negative once it has passed, so the deadline day stays open until
+ *  midnight ET ([HSLD-13-ST16]). */
+export function daysUntilScheduleDeadline(yearMonth: string, today: string): number {
+  const d = getScheduleDeadline(yearMonth);
+  const [y, m, day] = today.split("-").map(Number);
+  return Math.round(
+    (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(y, m - 1, day)) / 86400000,
+  );
+}

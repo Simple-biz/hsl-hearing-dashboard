@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { getScheduleDeadline, daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
+import { todayInNewYork } from "@/lib/timezone";
 
 /**
  * Schedule Lock Reminder Cron
@@ -22,8 +23,7 @@ function getMonthsToRemind(): {
   daysRemaining: number;
   monthName: string;
 }[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = new Date(`${todayInNewYork()}T12:00:00`);
   const results: {
     month: string;
     deadline: Date;
@@ -35,9 +35,7 @@ function getMonthsToRemind(): {
     const checkMonth = new Date(today.getFullYear(), today.getMonth() + i, 1);
     const yearMonth = `${checkMonth.getFullYear()}-${String(checkMonth.getMonth() + 1).padStart(2, "0")}`;
     const deadline = getScheduleDeadline(yearMonth);
-    const daysRemaining = Math.ceil(
-      (deadline.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-    );
+    const daysRemaining = daysUntilScheduleDeadline(yearMonth, todayInNewYork());
 
     if (daysRemaining >= 0 && daysRemaining <= 15) {
       results.push({
