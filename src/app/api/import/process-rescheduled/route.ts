@@ -126,10 +126,13 @@ export async function POST(req: NextRequest) {
       }
 
       // Compute converted_time_est
+      // The date always changes here, so recompute even when the sheet has no
+      // new time (MSTA and HA shift against Eastern across DST). [HSLD-13-ST8]
       let newConvertedTimeEst: string | null = null;
-      if (newHearingTime) {
+      const timeForEst = newHearingTime || original.hearing_time;
+      if (timeForEst) {
         const tz = newTimeZone || original.time_zone || "";
-        newConvertedTimeEst = convertToEST(newHearingTime, tz, newHearingDate);
+        newConvertedTimeEst = convertToEST(String(timeForEst), tz, newHearingDate);
       }
 
       // [HSLD-13-ST17] One statement: history row, hearing reset and rep docs

@@ -35,6 +35,11 @@ export function trimTrailingBlankRows(rows: unknown[][]): unknown[][] {
   return rows.slice(0, end);
 }
 
+/** Rows with any value, for the row counts shown (interior blank rows are kept above). */
+export function filledRowCount(rows: unknown[][]): number {
+  return rows.filter((r) => r.some((c) => c !== "")).length;
+}
+
 export function truncate(str: string | null, len: number): string {
   if (!str) return "—";
   return str.length > len ? str.slice(0, len) + "…" : str;

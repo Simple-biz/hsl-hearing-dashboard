@@ -102,6 +102,11 @@ async function withConvertedTime(
 ) {
   if ("converted_time_est" in updates) return;
   if (!("hearing_time" in updates || "time_zone" in updates || "hearing_date" in updates)) return;
+  // A cleared time leaves nothing to convert (COALESCE below would reuse the old one).
+  if ("hearing_time" in updates && updates.hearing_time == null) {
+    updates.converted_time_est = null;
+    return;
+  }
   try {
     const { rows } = await db.query(
       `SELECT to_char(COALESCE($2::time, hearing_time), 'HH24:MI') AS t,
