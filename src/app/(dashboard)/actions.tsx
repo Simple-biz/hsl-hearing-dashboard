@@ -2503,7 +2503,12 @@ export async function archiveHearings(
             medical_record_link, claimant_link, assignment_status,
             task_assigned, rep_docs_complete, rep_docs_assigned_to,
             fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-            post_hrg_review, post_hrg_notes::jsonb, post_hrg_deadline,
+            post_hrg_review,
+            -- Imports can leave plain text here; store it as a JSON string
+            -- instead of failing the cast. [HSLD-13-ST33]
+            CASE WHEN post_hrg_notes ~ '^\\s*[\\[{]' THEN post_hrg_notes::jsonb
+                 ELSE to_jsonb(post_hrg_notes) END,
+            post_hrg_deadline,
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
@@ -2640,7 +2645,11 @@ export async function unarchiveHearing(archiveId: number) {
           medical_record_link, claimant_link, assignment_status,
           task_assigned, rep_docs_complete, rep_docs_assigned_to,
           fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-          post_hrg_review, post_hrg_notes, post_hrg_deadline::date,
+          post_hrg_review,
+          -- A JSON string came from plain-text notes; give back the text. [HSLD-13-ST33]
+          CASE WHEN jsonb_typeof(post_hrg_notes) = 'string' THEN post_hrg_notes #>> '{}'
+               ELSE post_hrg_notes::text END,
+          post_hrg_deadline::date,
           claimant_location, representative_location,
           medical_expert, vocational_expert,
           status_date::date, entered_hearing_level_date::date, download_type,
