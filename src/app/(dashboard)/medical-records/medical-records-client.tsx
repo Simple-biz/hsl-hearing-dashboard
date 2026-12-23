@@ -34,7 +34,7 @@ import {
   AlertTriangle,
   Search,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
 import type { UserRole } from "./types";
 import { applyMrPatch } from "./types";
 
@@ -186,21 +186,6 @@ const MOA_CLS: Record<string, string> = {
 };
 
 // ─── CSV helpers ──────────────────────────────────────────────────────────────
-
-function exportToCsv(filename: string, rows: string[][]) {
-  const csv = rows
-    .map((r) =>
-      r.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","),
-    )
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
 
 function exportHearingsToCsv(hearings: Hearing[]) {
   const headers = [
@@ -927,7 +912,12 @@ function WithdrawnModal({
     }, 300);
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    // Every withdrawn row matching the search, not just this page. [HSLD-13-ST29]
+    const all = await fetchAllPages(
+      (page) => getWithdrawnHearings({ page, search, per_page: 500 }),
+      (r) => r.hearings,
+    );
     const headers = [
       "Month",
       "Hearing Date",
@@ -940,7 +930,7 @@ function WithdrawnModal({
       "Post HRG",
       "Link",
     ];
-    const rows = entries.map((h) => {
+    const rows = all.map((h) => {
       const d = new Date(h.hearing_date + "T00:00:00");
       return [
         d.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
@@ -959,16 +949,7 @@ function WithdrawnModal({
         h.medical_record_link ?? "",
       ];
     });
-    const csv = [headers, ...rows]
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "withdrawn-hearings.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    exportToCsv("withdrawn-hearings.csv", [headers, ...rows]);
   }
 
   if (!open) return null;
@@ -2482,7 +2463,16 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
               </button>
 
               <button
-                onClick={() => exportHearingsToCsv(hearings)}
+                // Every row matching the filters, not just this page; the
+                // server caps a page at 500, so fetch page by page. [HSLD-13-ST29]
+                onClick={async () =>
+                  exportHearingsToCsv(
+                    await fetchAllPages(
+                      (page) => getHearingsPaginated({ ...filters, page, per_page: 500 }),
+                      (r) => r.hearings,
+                    ),
+                  )
+                }
                 className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition-colors"
               >
                 <Download size={12} /> Export

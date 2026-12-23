@@ -14,7 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
 
 import {
   getRfcEntries,
@@ -136,18 +136,7 @@ function exportRfcCsv(entries: RfcEntry[]) {
     e.approved_by_tl ? "Yes" : "No",
     flattenComments(e.comments),
   ]);
-  const csv = [headers, ...rows]
-    .map((r) =>
-      r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","),
-    )
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `rfc-export-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  exportToCsv(`rfc-export-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows]);
 }
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
@@ -1708,7 +1697,15 @@ export function RfcClient(data: RfcPageData) {
               )}
               {data.permissions.canExport && (
                 <button
-                  onClick={() => exportRfcCsv(entries)}
+                  // Every row matching the filters, not just this page. [HSLD-13-ST29]
+                  onClick={async () =>
+                    exportRfcCsv(
+                      await fetchAllPages(
+                        (page) => getRfcEntries({ ...filters, page, per_page: 500 }),
+                        (r) => r.entries,
+                      ),
+                    )
+                  }
                   className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
                 >
                   <Download size={12} />
