@@ -1,3 +1,4 @@
+import { formatSSN, parseDate, parseTime, parseBool } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -7,27 +8,7 @@ import { logAction } from "@/lib/activity-log";
 import { convertToEST } from "@/lib/timezone";
 import { syncRepDocsStatusForHearing } from "@/lib/rep-docs-decision-sync";
 
-function formatSSN(raw: string): string | null {
-  if (!raw) return null;
-  const digits = String(raw).replace(/\D/g, "").slice(-4);
-  return digits.length === 4 ? digits : null;
-}
 
-function parseDate(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slash) {
-    const y = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
-    return `${y}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const n = Number(s);
-  if (!isNaN(n) && n > 40000 && n < 60000) {
-    return new Date((n - 25569) * 86400000).toISOString().split("T")[0];
-  }
-  return null;
-}
 
 // Fields that the original import flow can update via column mapping
 const UPDATABLE = new Set([
@@ -142,10 +123,8 @@ function parseFieldValue(
 ): string | boolean | null {
   if (value === "" || value === null || value === undefined) return null;
 
-  if (BOOLEAN_FIELDS.has(field)) {
-    const lower = String(value).toLowerCase().trim();
-    return ["true", "yes", "1", "✓", "y"].includes(lower);
-  }
+  if (BOOLEAN_FIELDS.has(field)) return parseBool(value);
+  if (field === "hearing_time") return parseTime(value);
 
   if (DATE_FIELDS.has(field)) {
     return parseDate(value);
