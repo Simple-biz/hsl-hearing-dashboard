@@ -1,32 +1,14 @@
+import { formatSSN, parseDate, parseTime, parseBool } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { convertToEST } from "@/lib/timezone";
 import { syncRepDocsStatusForHearing } from "@/lib/rep-docs-decision-sync";
 
-function formatSSN(raw: string): string | null {
-  if (!raw) return null;
-  const digits = String(raw).replace(/\D/g, "").slice(-4);
-  return digits.length === 4 ? digits : null;
-}
 
-function parseDate(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slash) {
-    const y = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
-    return `${y}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const n = Number(s);
-  if (!isNaN(n) && n > 40000 && n < 60000) {
-    return new Date((n - 25569) * 86400000).toISOString().split("T")[0];
-  }
-  return null;
-}
 
 // Fields that the original import flow can update via column mapping
 const UPDATABLE = new Set([
@@ -109,16 +91,45 @@ const DATE_FIELDS = new Set([
   "post_hrg_deadline",
 ]);
 
+/**
+ * [HSLD-13-ST8] A new time, zone or date must refresh converted_time_est
+ * (it was left stale), unless the sheet supplied it. Postgres normalizes the
+ * raw sheet time ("9:30 AM") the same way the UPDATE itself will.
+ */
+async function withConvertedTime(
+  updates: Record<string, unknown>,
+  hearingId: number,
+) {
+  if ("converted_time_est" in updates) return;
+  if (!("hearing_time" in updates || "time_zone" in updates || "hearing_date" in updates)) return;
+  // A cleared time leaves nothing to convert (COALESCE below would reuse the old one).
+  if ("hearing_time" in updates && updates.hearing_time == null) {
+    updates.converted_time_est = null;
+    return;
+  }
+  try {
+    const { rows } = await db.query(
+      `SELECT to_char(COALESCE($2::time, hearing_time), 'HH24:MI') AS t,
+              COALESCE($3, time_zone) AS tz,
+              COALESCE($4::date, hearing_date)::text AS d
+         FROM hearings WHERE id = $1`,
+      [hearingId, updates.hearing_time ?? null, updates.time_zone ?? null, updates.hearing_date ?? null],
+    );
+    if (rows[0]?.t && rows[0]?.tz)
+      updates.converted_time_est = convertToEST(rows[0].t, rows[0].tz, rows[0].d);
+  } catch {
+    // Unparseable time: the UPDATE below reports it; nothing to recompute.
+  }
+}
+
 function parseFieldValue(
   field: string,
   value: string,
 ): string | boolean | null {
   if (value === "" || value === null || value === undefined) return null;
 
-  if (BOOLEAN_FIELDS.has(field)) {
-    const lower = String(value).toLowerCase().trim();
-    return ["true", "yes", "1", "✓", "y"].includes(lower);
-  }
+  if (BOOLEAN_FIELDS.has(field)) return parseBool(value);
+  if (field === "hearing_time") return parseTime(value);
 
   if (DATE_FIELDS.has(field)) {
     return parseDate(value);
@@ -353,6 +364,7 @@ export async function POST(req: NextRequest) {
           updates[field] = parsed;
         }
 
+        await withConvertedTime(updates, record.existing_id);
         const keys = Object.keys(updates);
         if (keys.length === 0) continue;
 
@@ -443,9 +455,14 @@ export async function POST(req: NextRequest) {
           return true;
         });
         if (keys.length === 0) continue;
+        const kept: Record<string, unknown> = Object.fromEntries(
+          keys.map((k) => [k, updates[k]]),
+        );
+        await withConvertedTime(kept, record.existing_id);
+        if ("converted_time_est" in kept) keys.push("converted_time_est");
 
         const setClauses = keys.map((k, i) => `${k} = $${i + 1}`);
-        const values = keys.map((k) => updates[k]);
+        const values = keys.map((k) => kept[k]);
         values.push(record.existing_id);
 
         await db.query(

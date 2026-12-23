@@ -1,81 +1,17 @@
+import { formatSSN, parseDate, parseTime } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { convertToEST } from "@/lib/timezone";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-function formatSSN(raw: string): string | null {
-  if (!raw) return null;
-  const digits = String(raw).replace(/\D/g, "").slice(-4);
-  return digits.length === 4 ? digits : null;
-}
 
-function parseDate(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slash) {
-    const y = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
-    return `${y}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const n = Number(s);
-  if (!isNaN(n) && n > 40000 && n < 60000) {
-    return new Date((n - 25569) * 86400000).toISOString().split("T")[0];
-  }
-  return null;
-}
 
-function parseTime(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const ap = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (ap) {
-    let h = parseInt(ap[1]);
-    if (ap[3].toUpperCase() === "PM" && h !== 12) h += 12;
-    if (ap[3].toUpperCase() === "AM" && h === 12) h = 0;
-    return `${String(h).padStart(2, "0")}:${ap[2]}`;
-  }
-  if (/^\d{1,2}:\d{2}$/.test(s)) return s;
-  const d = Number(s);
-  if (!isNaN(d) && d >= 0 && d < 1) {
-    const m = Math.round(d * 1440);
-    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  }
-  return s;
-}
 
-function convertToEST(time: string | null, tz: string): string | null {
-  if (!time) return null;
-  const t = parseTime(time);
-  if (!t) return null;
-  const [h, m] = t.split(":").map(Number);
-  const offsets: Record<string, number> = {
-    ET: 0,
-    EST: 0,
-    EDT: 0,
-    CT: 1,
-    CST: 1,
-    CDT: 1,
-    MT: 2,
-    MST: 2,
-    MDT: 2,
-    PT: 3,
-    PST: 3,
-    PDT: 3,
-    AKT: 4,
-    AKST: 4,
-    HT: 5,
-    HST: 5,
-  };
-  const off = offsets[(tz || "").toUpperCase().trim()];
-  if (off === undefined) return t;
-  const adj = (((h - off) % 24) + 24) % 24;
-  return `${String(adj).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 // ─── POST /api/import/process-rescheduled ───────────────────────────────────
 
@@ -190,50 +126,38 @@ export async function POST(req: NextRequest) {
       }
 
       // Compute converted_time_est
+      // The date always changes here, so recompute even when the sheet has no
+      // new time (MSTA and HA shift against Eastern across DST). [HSLD-13-ST8]
       let newConvertedTimeEst: string | null = null;
-      if (newHearingTime) {
+      const timeForEst = newHearingTime || original.hearing_time;
+      if (timeForEst) {
         const tz = newTimeZone || original.time_zone || "";
-        newConvertedTimeEst = convertToEST(newHearingTime, tz);
+        newConvertedTimeEst = convertToEST(String(timeForEst), tz, newHearingDate);
       }
 
-      // ── Insert into rescheduled_history before clearing ──
-      await db.query(
-        `INSERT INTO rescheduled_history 
+      // [HSLD-13-ST17] One statement: history row, hearing reset and rep docs
+      // reset together, so a failure part-way leaves nothing half-done (the
+      // row would otherwise never be treated as rescheduled again).
+      const { rows: done } = await db.query(
+        `WITH hist AS (
+          INSERT INTO rescheduled_history 
           (hearing_id, original_claimant, original_hearing_date, new_claimant, new_hearing_date,
            previous_rep_id, previous_rep_name, previous_decision, previous_mr_team, previous_mr_team_id,
            previous_brief, previous_mr_status, previous_alj, previous_assignment_status, rescheduled_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
-        [
-          originalId,
-          original.claimant,
-          original.hearing_date,
-          newClaimant,
-          newHearingDate,
-          original.assigned_rep_id || null,
-          original.rep_name || null,
-          original.hearing_decision_status || null,
-          original.mr_team_name || null,
-          original.mr_team_id || null,
-          original.brief_assigned_to || null,
-          original.medical_record_status || null,
-          original.alj || null,
-          original.assignment_status || null,
-          userName,
-        ],
-      );
-
-      // ── Update the hearing: keep specific fields, clear everything else ──
-      await db.query(
-        `UPDATE hearings SET
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+          RETURNING hearing_id
+        ),
+        upd AS (
+          UPDATE hearings SET
           -- Kept / updated fields
-          claimant = $1,
-          ssn_last_4 = $2,
-          claim_type = $3,
-          hearing_date = $4,
-          hearing_time = $5,
-          time_zone = $6,
-          converted_time_est = $7,
-          alj = $8,
+          claimant = $16,
+          ssn_last_4 = $17,
+          claim_type = $18,
+          hearing_date = $19,
+          hearing_time = $20,
+          time_zone = $21,
+          converted_time_est = $22,
+          alj = $23,
           -- Clear all other fields
           city = NULL,
           state = NULL,
@@ -264,24 +188,11 @@ export async function POST(req: NextRequest) {
           post_hrg_deadline = NULL,
           post_hrg_dev_status = NULL,
           post_hrg_requirements = NULL
-        WHERE id = $9`,
-        [
-          newClaimant,
-          newSsn,
-          newClaimType,
-          newHearingDate,
-          newHearingTime || original.hearing_time,
-          newTimeZone || original.time_zone,
-          newConvertedTimeEst || original.converted_time_est,
-          newAlj || original.alj,
-          originalId,
-        ],
-      );
-      // ── Reset representative_docs workflow (retains assigned_to only) ──
-      // claimant_link, chronicle_link, and ssn_last_4 live on the hearings row
-      // and are preserved by the UPDATE above.
-      await db.query(
-        `UPDATE representative_docs SET
+        WHERE id = $1 AND EXISTS (SELECT 1 FROM hist)
+          RETURNING id
+        ),
+        docs AS (
+          UPDATE representative_docs SET
            overall_status = NULL,
            uploaded_noh = false, uploaded_noh_at = NULL,
            sent_repdocs_to_cl = false, sent_repdocs_to_cl_at = NULL,
@@ -297,9 +208,40 @@ export async function POST(req: NextRequest) {
            checker_contact_ltr = false,
            checker_status = NULL,
            updated_at = NOW()
-         WHERE hearing_id = $1`,
-        [originalId],
+         WHERE hearing_id IN (SELECT id FROM upd)
+          RETURNING 1
+        )
+        SELECT (SELECT COUNT(*)::int FROM upd) AS updated`,
+        [
+          originalId,
+          original.claimant,
+          original.hearing_date,
+          newClaimant,
+          newHearingDate,
+          original.assigned_rep_id || null,
+          original.rep_name || null,
+          original.hearing_decision_status || null,
+          original.mr_team_name || null,
+          original.mr_team_id || null,
+          original.brief_assigned_to || null,
+          original.medical_record_status || null,
+          original.alj || null,
+          original.assignment_status || null,
+          userName,
+          newClaimant,
+          newSsn,
+          newClaimType,
+          newHearingDate,
+          newHearingTime || original.hearing_time,
+          newTimeZone || original.time_zone,
+          newConvertedTimeEst || original.converted_time_est,
+          newAlj || original.alj,
+        ],
       );
+      if (!done[0]?.updated) {
+        errors.push(`Row ${rec.row}: hearing #${originalId} was not updated`);
+        continue;
+      }
 
       updated++;
 

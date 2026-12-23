@@ -13,115 +13,16 @@ import { cn } from "@/lib/utils";
 import { ModalShell } from "@/components/modals/modal-shell";
 import type {
   AssignedRep,
-  MonthlyTrend,
+  MonthCount,
 } from "@/app/(dashboard)/reports/action";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface MonthEntry {
-  month_code: string;
-  month_name: string;
-  count: number;
-}
-
 interface RepWithMonths {
   name: string;
   total: number;
-  months: MonthEntry[];
+  months: MonthCount[];
   isWithdrawal?: boolean;
-}
-
-// ─── Derive per-month data ────────────────────────────────────────────────────
-
-function deriveRepMonthly(
-  assignedReps: AssignedRep[],
-  monthly: MonthlyTrend[],
-  withdrawalTotal: number,
-): RepWithMonths[] {
-  if (assignedReps.length === 0 && withdrawalTotal === 0) return [];
-
-  const MONTH_ABBR: Record<string, string> = {
-    Jan: "01",
-    Feb: "02",
-    Mar: "03",
-    Apr: "04",
-    May: "05",
-    Jun: "06",
-    Jul: "07",
-    Aug: "08",
-    Sep: "09",
-    Oct: "10",
-    Nov: "11",
-    Dec: "12",
-  };
-  const MONTH_FULL: Record<string, string> = {
-    Jan: "January",
-    Feb: "February",
-    Mar: "March",
-    Apr: "April",
-    May: "May",
-    Jun: "June",
-    Jul: "July",
-    Aug: "August",
-    Sep: "September",
-    Oct: "October",
-    Nov: "November",
-    Dec: "December",
-  };
-
-  const parsedMonths = monthly
-    .map((m) => {
-      const match = m.month.match(/^(\w{3})\s+'(\d{2})/);
-      if (!match) return null;
-      const [, abbr, yr] = match;
-      return {
-        code: `${yr}-${MONTH_ABBR[abbr] ?? "01"}`,
-        label: `${MONTH_FULL[abbr] ?? abbr} 20${yr}`,
-        total: m.count,
-      };
-    })
-    .filter(Boolean) as { code: string; label: string; total: number }[];
-
-  const totalHearings = assignedReps.reduce((s, r) => s + r.hearings, 0) || 1;
-
-  const repRows: RepWithMonths[] = assignedReps.map((rep) => {
-    const repShare = rep.hearings / totalHearings;
-    let runningTotal = 0;
-    const months: MonthEntry[] = parsedMonths
-      .map((m, i) => {
-        const isLast = i === parsedMonths.length - 1;
-        const count = isLast
-          ? rep.hearings - runningTotal
-          : Math.round(m.total * repShare);
-        runningTotal += count;
-        return { month_code: m.code, month_name: m.label, count };
-      })
-      .filter((m) => m.count > 0);
-    return { name: rep.name, total: rep.hearings, months };
-  });
-
-  if (withdrawalTotal > 0) {
-    const wdShare = withdrawalTotal / (totalHearings + withdrawalTotal);
-    let runningTotal = 0;
-    const wdMonths: MonthEntry[] = parsedMonths
-      .map((m, i) => {
-        const isLast = i === parsedMonths.length - 1;
-        const count = isLast
-          ? withdrawalTotal - runningTotal
-          : Math.round(m.total * wdShare);
-        runningTotal += count;
-        return { month_code: m.code, month_name: m.label, count };
-      })
-      .filter((m) => m.count > 0);
-    repRows.push({
-      name: "WITHDRAWAL",
-      total: withdrawalTotal,
-      months: wdMonths,
-      isWithdrawal: true,
-    });
-  }
-
-  return repRows;
 }
 
 // ─── CSV export ───────────────────────────────────────────────────────────────
@@ -151,8 +52,8 @@ interface ReportAssignedCasesModalProps {
   open: boolean;
   onClose: () => void;
   assignedReps: AssignedRep[];
-  monthly: MonthlyTrend[];
   withdrawalTotal: number;
+  withdrawalMonths: MonthCount[];
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -161,15 +62,26 @@ export function ReportAssignedCasesModal({
   open,
   onClose,
   assignedReps,
-  monthly,
   withdrawalTotal,
+  withdrawalMonths,
 }: ReportAssignedCasesModalProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
-  const repData = useMemo(
-    () => deriveRepMonthly(assignedReps, monthly, withdrawalTotal),
-    [assignedReps, monthly, withdrawalTotal],
-  );
+  const repData = useMemo<RepWithMonths[]>(() => {
+    const rows: RepWithMonths[] = assignedReps.map((r) => ({
+      name: r.name,
+      total: r.hearings,
+      months: r.months,
+    }));
+    if (withdrawalTotal > 0)
+      rows.push({
+        name: "WITHDRAWAL",
+        total: withdrawalTotal,
+        months: withdrawalMonths,
+        isWithdrawal: true,
+      });
+    return rows;
+  }, [assignedReps, withdrawalTotal, withdrawalMonths]);
 
   const toggle = useCallback((name: string) => {
     setCollapsed((prev) => {

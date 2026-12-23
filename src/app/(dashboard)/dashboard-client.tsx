@@ -41,6 +41,7 @@ import {
   Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { convertToEST } from "@/lib/timezone";
 import { StatCard, StatCardGrid } from "@/components/stat-card";
 import {
   canManage,
@@ -3566,27 +3567,23 @@ export function DashboardClient({
         }
       }
 
-      // Recalculate converted_time_est if hearing_time or time_zone changed
+      // Recalculate converted_time_est if time, zone or date changed (the date
+      // matters for MSTA and HA, which have no DST) [HSLD-13-ST8]
       if (
         changes.hearing_time !== undefined ||
-        changes.time_zone !== undefined
+        changes.time_zone !== undefined ||
+        changes.hearing_date !== undefined
       ) {
-        const TZ_MAP: Record<string, number> = {
-          ET: 0,
-          CT: 1,
-          MT: 2,
-          PT: 3,
-          HA: 5,
-          MSTA: 2,
-        };
         const newTime = (
-          changes.hearing_time ?? String(original.hearing_time ?? "")
+          "hearing_time" in changes
+            ? (changes.hearing_time ?? "")
+            : String(original.hearing_time ?? "")
         ).slice(0, 5);
         const newTz = changes.time_zone ?? String(original.time_zone ?? "ET");
-        const offset = TZ_MAP[newTz] ?? 0;
-        const [h, m] = newTime.split(":").map(Number);
-        const estH = h + offset;
-        const converted = `${String(estH).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}:00`;
+        const newDate =
+          changes.hearing_date ?? String(original.hearing_date ?? "");
+        // No time: there is nothing to convert, so clear it rather than invent 00:00.
+        const converted = newTime ? convertToEST(newTime, newTz, newDate) : null;
         await updateHearing(editHearing.id, "converted_time_est", converted);
       }
       for (const key of boolFields) {

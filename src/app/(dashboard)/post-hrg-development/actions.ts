@@ -1194,6 +1194,8 @@ export async function importPostHrgDevRecords(data: {
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i] as string[];
+    // Blank sheet rows are sent to keep row positions (HSLD-13-ST9); skip them.
+    if (!row.some((c) => String(c ?? "").trim() !== "")) continue;
     const claimant = getVal(row, "claimant");
     const sheetRowNum = data.rowOffset + i + 2;
     if (!claimant) {
