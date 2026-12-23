@@ -736,11 +736,17 @@ function RfcRow({
       {/* Client Name */}
       <div className="px-3 py-1.5">
         {p.canEdit ? (
+          // Uncontrolled: saves once on blur; the key remounts it when the
+          // saved value changes (refetch or revert). [HSLD-13-ST30]
           <input
+            key={`client-${entry.id}-${entry.client_name}`}
             type="text"
-            value={entry.client_name}
+            defaultValue={entry.client_name}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full"
-            onChange={(e) => onUpdate(entry.id, "client_name", e.target.value)}
+            onBlur={(e) => {
+              if (e.target.value !== entry.client_name)
+                onUpdate(entry.id, "client_name", e.target.value);
+            }}
           />
         ) : (
           <strong className="text-foreground">{entry.client_name}</strong>
@@ -785,12 +791,14 @@ function RfcRow({
       <div className="px-3 py-1.5">
         {p.canEdit ? (
           <input
+            key={`provider-${entry.id}-${entry.provider_name ?? ""}`}
             type="text"
-            value={entry.provider_name ?? ""}
+            defaultValue={entry.provider_name ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full"
-            onChange={(e) =>
-              onUpdate(entry.id, "provider_name", e.target.value)
-            }
+            onBlur={(e) => {
+              if (e.target.value !== (entry.provider_name ?? ""))
+                onUpdate(entry.id, "provider_name", e.target.value);
+            }}
           />
         ) : (
           <span className="text-foreground truncate">
@@ -1022,12 +1030,14 @@ function RfcMobileCard({
         <div className="flex-1 min-w-0">
           {p.canEdit ? (
             <input
+              key={`client-${entry.id}-${entry.client_name}`}
               type="text"
-              value={entry.client_name}
+              defaultValue={entry.client_name}
               className="text-xs font-semibold border border-border rounded px-2 py-1 bg-card text-foreground w-full"
-              onChange={(e) =>
-                onUpdate(entry.id, "client_name", e.target.value)
-              }
+              onBlur={(e) => {
+                if (e.target.value !== entry.client_name)
+                  onUpdate(entry.id, "client_name", e.target.value);
+              }}
             />
           ) : (
             <span className="text-xs font-semibold text-foreground">
@@ -1666,8 +1676,10 @@ export function RfcClient(data: RfcPageData) {
     load(next);
   }
 
+  // Optimistic: show the change at once, then save; a refused save puts the
+  // row back and says so (the MR page's pattern). [HSLD-13-ST30]
   async function handleUpdate(id: number, field: string, value: unknown) {
-    await updateRfcField(id, field, value as string | number | boolean | null);
+    const before = entries.find((e) => e.id === id);
     setEntries((prev) =>
       prev.map((e) => {
         if (e.id !== id) return e;
@@ -1685,6 +1697,18 @@ export function RfcClient(data: RfcPageData) {
         return next;
       }),
     );
+    try {
+      const r = await updateRfcField(
+        id,
+        field,
+        value as string | number | boolean | null,
+      );
+      if (r && !r.success) throw new Error(r.message);
+    } catch (err) {
+      console.error(`[rfc] ${field} save failed, reverted`, err);
+      if (before) setEntries((prev) => prev.map((e) => (e.id === id ? before : e)));
+      alert("That change wasn't saved, so it was put back.");
+    }
   }
 
   async function handleDelete(id: number) {
