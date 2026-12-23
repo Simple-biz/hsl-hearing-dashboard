@@ -12,7 +12,6 @@ export type {
   RfcPaginatedResult,
   RfcPageData,
   RfcAddEntryInput,
-  RfcActivityLogEntry,
   RfcComment,
 } from "./types";
 
@@ -28,14 +27,13 @@ import type {
   RfcPaginatedResult,
   RfcPageData,
   RfcAddEntryInput,
-  RfcActivityLogEntry,
   RfcComment,
 } from "./types";
 
 import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
-import { logAction } from "@/lib/activity-log";
+import { logAction, logActionAfterSave } from "@/lib/activity-log";
 
 // ─── Fallback config values (match PHP defaults) ──────────────────────────────
 
@@ -390,7 +388,12 @@ export async function addRfcEntry(
     ],
   );
 
-  return { success: true, id: result.rows[0]?.id };
+  const newId = result.rows[0]?.id;
+  await logActionAfterSave(
+    "rfc_entry_created",
+    `RFC entry #${newId} created for ${input.client_name.trim()}`,
+  );
+  return { success: true, id: newId };
 }
 
 /**
@@ -508,6 +511,10 @@ export async function updateRfcEntry(
     `UPDATE mr_rfc SET ${sets.join(", ")}, updated_at = NOW() WHERE id = $${values.length}`,
     values,
   );
+  await logActionAfterSave(
+    "rfc_field_updated",
+    `RFC entry #${id} edited: ${sets.map((x) => x.split(" ")[0]).join(", ")}`,
+  );
 
   return { success: true };
 }
@@ -556,6 +563,7 @@ export async function updateRfcField(
     `UPDATE mr_rfc SET ${field} = $1, updated_at = NOW() WHERE id = $2`,
     [safeValue, id],
   );
+  await logActionAfterSave("rfc_field_updated", `RFC entry #${id}: ${field} updated`);
   return { success: true };
 }
 
@@ -565,42 +573,16 @@ export async function deleteRfcEntry(
   // Admin-overridable action gate. Throws if denied.
   const { requireFieldAccess } = await import("@/lib/field-access");
   await requireFieldAccess("rfc", "delete_entry");
-  await db.query(`DELETE FROM mr_rfc WHERE id = $1`, [id]);
+  const { rows } = await db.query(
+    `DELETE FROM mr_rfc WHERE id = $1 RETURNING client_name`,
+    [id],
+  );
+  if (rows[0])
+    await logActionAfterSave(
+      "rfc_entry_deleted",
+      `RFC entry #${id} deleted (${rows[0].client_name})`,
+    );
   return { success: true };
-}
-
-export async function getRfcActivityLog(page = 1): Promise<{
-  entries: RfcActivityLogEntry[];
-  total: number;
-  total_pages: number;
-}> {
-  await requireAnyPage("rfc");
-  const perPage = 50;
-  const offset = (page - 1) * perPage;
-
-  const [countResult, itemsResult] = await Promise.all([
-    db.query(`
-      SELECT COUNT(*) AS cnt
-      FROM activity_log
-      WHERE action IN ('rfc_entry_created', 'rfc_field_updated', 'rfc_entry_deleted')
-    `),
-    db.query(
-      `SELECT a.*, u.full_name AS user_name
-       FROM activity_log a
-       LEFT JOIN users u ON a.user_id = u.id
-       WHERE a.action IN ('rfc_entry_created', 'rfc_field_updated', 'rfc_entry_deleted')
-       ORDER BY a.created_at DESC
-       LIMIT $1 OFFSET $2`,
-      [perPage, offset],
-    ),
-  ]);
-
-  const total = Number(countResult.rows[0]?.cnt ?? 0);
-  return {
-    entries: itemsResult.rows as RfcActivityLogEntry[],
-    total,
-    total_pages: Math.max(1, Math.ceil(total / perPage)),
-  };
 }
 
 // ─── RFC Comment Notes ────────────────────────────────────────────────────────

@@ -66,3 +66,17 @@ export async function getClaimantName(hearingId: number): Promise<string> {
   );
   return rows[0]?.claimant || `Hearing #${hearingId}`;
 }
+
+/**
+ * logAction for use after a change has saved: a logging failure is reported
+ * but never thrown, so it can't make a done change look failed. [HSLD-13-ST23]
+ */
+export async function logActionAfterSave(
+  action: string,
+  description: string,
+  hearingId?: number | null,
+): Promise<void> {
+  await logAction(action, description, hearingId).catch((e) =>
+    console.error(`[activity-log] ${action} was not logged`, e),
+  );
+}

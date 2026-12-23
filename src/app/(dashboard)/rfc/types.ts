@@ -195,11 +195,3 @@ export interface RfcComment {
   content: string;
 }
 
-export interface RfcActivityLogEntry {
-  id: number;
-  user_id: number;
-  user_name: string | null;
-  action: string;
-  details: string;
-  created_at: string;
-}
