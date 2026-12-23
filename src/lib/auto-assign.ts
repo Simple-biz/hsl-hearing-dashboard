@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { todayInNewYork } from "@/lib/timezone";
+import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 
 /**
  * Auto-Assignment Engine for HSL Hearing Dashboard
@@ -493,9 +493,10 @@ export async function assignSingleHearing(
       success: false,
       message: `Marked as: ${hearing.assignment_status}`,
     };
+  // pg returns DATE as local midnight; read its own calendar day, not UTC's.
   const hearingDateStr =
     hearing.hearing_date instanceof Date
-      ? (hearing.hearing_date as Date).toISOString().slice(0, 10)
+      ? ymdLocal(hearing.hearing_date as Date)
       : String(hearing.hearing_date).slice(0, 10);
 
   if (hearingDateStr < todayInNewYork())
@@ -539,10 +540,13 @@ export async function assignSingleHearing(
   scored.sort((a, b) => b.score - a.score);
   const best = scored[0];
 
-  await db.query(
-    "UPDATE hearings SET assigned_rep_id = $1, assignment_timestamp = NOW(), assignment_status = NULL WHERE id = $2",
+  // [HSLD-13-ST18] Only if still unassigned: two runs started together must
+  // not assign one hearing twice (approved by Benedict 2026-12-24).
+  const { rowCount } = await db.query(
+    "UPDATE hearings SET assigned_rep_id = $1, assignment_timestamp = NOW(), assignment_status = NULL WHERE id = $2 AND assigned_rep_id IS NULL",
     [best.rep_id, hearingId],
   );
+  if (!rowCount) return { success: false, message: "Already assigned" };
 
   return {
     success: true,

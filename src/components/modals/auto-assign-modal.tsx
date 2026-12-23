@@ -5,10 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { X, Zap, Loader2 } from "lucide-react";
 import {
-  autoAssignAll,
   getUnassignedCount,
   getUnassignedHearingIds,
   autoAssignChunk,
+  sendAutoAssignEmails,
 } from "@/app/(dashboard)/actions";
 import type { RepRow } from "@/app/(dashboard)/actions";
 
@@ -233,15 +233,7 @@ export function AutoAssignModal({
       let emailsSent = 0;
       if (sendEmail && breakdown.length > 0) {
         try {
-          const res = await autoAssignAll({
-            monthFilter: "__skip__",
-            selectedRepIds: selRepIds,
-            distributionMode,
-            totalLimit: 0,
-            excludeRescheduled,
-            sendEmail: true,
-          });
-          emailsSent = res.emailsSent ?? 0;
+          emailsSent = (await sendAutoAssignEmails(breakdown)).sent;
         } catch {
           /* email send failed, non-critical */
         }
