@@ -41,7 +41,6 @@ import { getSession } from "@/lib/session";
 import { SQL_TODAY_NY } from "@/lib/timezone";
 import { logActionAfterSave } from "@/lib/activity-log";
 
-// ─── Internal helper — writes to activity_log ────────────────────────────────
 // ─── Shared SQL fragment — excludes withdrawn/dismissed records ───────────────
 const WITHDRAWN_FILTER = `
   (h.medical_record_status != 'WITHDRAWAL' OR h.medical_record_status IS NULL)

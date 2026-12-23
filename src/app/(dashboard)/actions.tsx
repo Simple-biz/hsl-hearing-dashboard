@@ -2632,7 +2632,11 @@ export async function unarchiveHearing(archiveId: number) {
           hearing_id, claimant, ssn_last_4, claim_type,
           hearing_date::date, hearing_time::time, time_zone, converted_time_est::time,
           city, state, alj, manner_of_appearance, hearing_decision_status,
-          assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
+          -- A rep or MR team deleted while archived restores as unassigned,
+          -- as ON DELETE SET NULL would have done live. [HSLD-13-ST34]
+          (SELECT r.id FROM representatives r WHERE r.id = assigned_rep_id),
+          (SELECT t.id FROM mr_teams t WHERE t.id = mr_team_id),
+          brief_assigned_to, medical_record_status,
           medical_record_link, claimant_link, assignment_status,
           task_assigned, rep_docs_complete, rep_docs_assigned_to,
           fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
