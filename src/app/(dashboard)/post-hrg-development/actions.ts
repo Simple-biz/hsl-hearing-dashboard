@@ -1,5 +1,6 @@
 "use server";
 
+import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
 
@@ -1394,6 +1395,16 @@ export async function cascadePhdField(
   targets: PostHrgRecordType[],
 ): Promise<{ success: true; updated: number }> {
   await requireHearingAccess(hearingId);
+  // [HSLD-13-ST13] Same per-field rules as a direct edit of each table it
+  // writes: the PHD field for POST_HRG/REP rows, the dashboard field for MR.
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  if (targets.some((t) => t !== "MR"))
+    await requireFieldAccess("post_hrg_development", field);
+  if (targets.includes("MR"))
+    await requireFieldAccess(
+      "dashboard",
+      field === "deadline" ? "post_hrg_deadline" : "post_hrg_requirements",
+    );
   if (!hearingId || targets.length === 0) {
     return { success: true, updated: 0 };
   }
@@ -1551,6 +1562,8 @@ export async function addPostHrgDevNote(
 ) {
   const guard = await requirePostHrgRecordAccess(recordId);
   userName = guard.user.name || guard.user.email || "Unknown";
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, record_type, hearing_id
@@ -1560,19 +1573,7 @@ export async function addPostHrgDevNote(
   if (!rows[0])
     return { success: false, error: "Record not found", updatedNotes: null };
 
-  let notes: { user: string; date: string; note: string }[] = [];
-  try {
-    const parsed = JSON.parse(rows[0][col] || "[]");
-    if (Array.isArray(parsed)) {
-      notes = parsed.map((item: Record<string, unknown>) => ({
-        user: String(item.user ?? item.author ?? "Unknown"),
-        date: String(item.date ?? item.created_at ?? ""),
-        note: String(item.note ?? item.content ?? ""),
-      }));
-    }
-  } catch {
-    /* empty */
-  }
+  const notes = parseStoredNotes(rows[0][col]);
 
   // Same note object reused for the optional mirror below so both threads
   // share the exact same timestamp/author/text — makes manual de-dup easy
@@ -1604,21 +1605,7 @@ export async function addPostHrgDevNote(
       "SELECT post_hrg_notes FROM hearings WHERE id = $1",
       [hearingId],
     );
-    let hNotes: { user: string; date: string; note: string }[] = [];
-    try {
-      const parsed = JSON.parse(hRows[0]?.post_hrg_notes || "[]");
-      if (Array.isArray(parsed)) {
-        hNotes = parsed.map((item: Record<string, unknown>) => ({
-          user: String(
-            item.user ?? item.author ?? item.author_name ?? "Unknown",
-          ),
-          date: String(item.date ?? item.created_at ?? ""),
-          note: String(item.note ?? item.content ?? ""),
-        }));
-      }
-    } catch {
-      /* treat as empty */
-    }
+    const hNotes = parseStoredNotes(hRows[0]?.post_hrg_notes);
     hNotes.unshift(newNote);
     await db.query("UPDATE hearings SET post_hrg_notes = $1 WHERE id = $2", [
       JSON.stringify(hNotes),
@@ -1640,8 +1627,13 @@ export async function deletePostHrgDevNote(
   recordId: number,
   field: string,
   noteIndex: number,
+  expected?: { date: string; note: string },
 ) {
   await requirePostHrgRecordAccess(recordId);
+  // Same note-editing roles as the Post HRG Review modal (ROLES_CAN_EDIT_NOTES),
+  // which this page's roles are a subset of.
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, hearing_id FROM post_hrg_development WHERE id = $1`,
@@ -1650,24 +1642,19 @@ export async function deletePostHrgDevNote(
   if (!rows[0])
     return { success: false, error: "Record not found", updatedNotes: null };
 
-  let notes: { user: string; date: string; note: string }[] = [];
-  try {
-    const parsed = JSON.parse(rows[0][col] || "[]");
-    if (Array.isArray(parsed)) {
-      notes = parsed.map((item: Record<string, unknown>) => ({
-        user: String(item.user ?? item.author ?? "Unknown"),
-        date: String(item.date ?? item.created_at ?? ""),
-        note: String(item.note ?? item.content ?? ""),
-      }));
-    }
-  } catch {
-    /* empty */
-  }
+  const notes = parseStoredNotes(rows[0][col]);
 
   if (noteIndex < 0 || noteIndex >= notes.length) {
     return {
       success: false,
       error: "Invalid index",
+      updatedNotes: JSON.stringify(notes),
+    };
+  }
+  if (expected && !sameNote(notes[noteIndex], expected)) {
+    return {
+      success: false,
+      error: "This note changed since you opened it. Refresh and try again.",
       updatedNotes: JSON.stringify(notes),
     };
   }

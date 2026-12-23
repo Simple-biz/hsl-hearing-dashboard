@@ -1,5 +1,6 @@
 "use server";
 
+import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
 
@@ -1103,25 +1104,15 @@ export async function addDashboardPostHrgNote(
   userName: string,
 ) {
   userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
   );
   if (!rows[0]) return { success: false, error: "Hearing not found" };
 
-  let notes: { user: string; date: string; note: string }[] = [];
-  try {
-    const parsed = JSON.parse(rows[0].post_hrg_notes || "[]");
-    if (Array.isArray(parsed)) {
-      notes = parsed.map((item: Record<string, unknown>) => ({
-        user: String(item.user ?? item.author ?? item.author_name ?? "Unknown"),
-        date: String(item.date ?? item.created_at ?? ""),
-        note: String(item.note ?? item.content ?? ""),
-      }));
-    }
-  } catch {
-    /* empty */
-  }
+  const notes = parseStoredNotes(rows[0].post_hrg_notes);
 
   const newNote = {
     user: userName,
@@ -1155,6 +1146,8 @@ export async function editDashboardPostHrgNote(
   userName: string,
 ) {
   userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const trimmed = newText.trim();
   if (!trimmed) {
     return {
@@ -1179,32 +1172,7 @@ export async function editDashboardPostHrgNote(
     edits?: EditEntry[];
   };
 
-  let notes: Note[] = [];
-  try {
-    const parsed = JSON.parse(rows[0].post_hrg_notes || "[]");
-    if (Array.isArray(parsed)) {
-      notes = parsed.map((item: Record<string, unknown>) => {
-        const editsRaw = Array.isArray(item.edits) ? item.edits : [];
-        const edits: EditEntry[] = editsRaw
-          .map((e) => {
-            if (!e || typeof e !== "object") return null;
-            const eo = e as Record<string, unknown>;
-            return { at: String(eo.at ?? ""), prev: String(eo.prev ?? "") };
-          })
-          .filter((e): e is EditEntry => e !== null);
-        return {
-          user: String(
-            item.user ?? item.author ?? item.author_name ?? "Unknown",
-          ),
-          date: String(item.date ?? item.created_at ?? ""),
-          note: String(item.note ?? item.content ?? ""),
-          edits: edits.length > 0 ? edits : undefined,
-        };
-      });
-    }
-  } catch {
-    /* empty */
-  }
+  const notes = parseStoredNotes(rows[0].post_hrg_notes) as Note[];
 
   if (noteIndex < 0 || noteIndex >= notes.length) {
     return {
@@ -1263,8 +1231,11 @@ export async function editDashboardPostHrgNote(
 export async function deleteDashboardPostHrgNote(
   hearingId: number,
   noteIndex: number,
+  expected?: { date: string; note: string },
 ) {
   await requireHearingAccess(hearingId);
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
@@ -1272,24 +1243,21 @@ export async function deleteDashboardPostHrgNote(
   if (!rows[0])
     return { success: false, error: "Hearing not found", updatedNotes: null };
 
-  let notes: { user: string; date: string; note: string }[] = [];
-  try {
-    const parsed = JSON.parse(rows[0].post_hrg_notes || "[]");
-    if (Array.isArray(parsed)) {
-      notes = parsed.map((item: Record<string, unknown>) => ({
-        user: String(item.user ?? item.author ?? item.author_name ?? "Unknown"),
-        date: String(item.date ?? item.created_at ?? ""),
-        note: String(item.note ?? item.content ?? ""),
-      }));
-    }
-  } catch {
-    /* empty */
-  }
+  const notes = parseStoredNotes(rows[0].post_hrg_notes);
 
   if (noteIndex < 0 || noteIndex >= notes.length) {
     return {
       success: false,
       error: "Invalid note index",
+      updatedNotes: JSON.stringify(notes),
+    };
+  }
+  // The list may have changed since the caller loaded it; never delete a
+  // different note than the one the user clicked.
+  if (expected && !sameNote(notes[noteIndex], expected)) {
+    return {
+      success: false,
+      error: "This note changed since you opened it. Refresh and try again.",
       updatedNotes: JSON.stringify(notes),
     };
   }
