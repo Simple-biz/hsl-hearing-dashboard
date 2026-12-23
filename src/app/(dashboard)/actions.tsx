@@ -149,17 +149,23 @@ async function requireDashboardRule(rule: DashboardRule, what: string) {
 }
 
 // The activity log modal also opens from the MR, Patient Portal, Rep Docs and
-// RFC pages, so anyone who can open one of those may read it too.
-async function requireActivityLogAccess() {
+// RFC pages, so anyone who can open one of those may read it too, but only that
+// page's actions ([HSLD-13-ST14]). Returns null for full access, otherwise the
+// actions the caller may see; the browser's own filter cannot widen it.
+async function requireActivityLogAccess(): Promise<string[] | null> {
   const { requireAuth } = await import("@/lib/session");
   const { canSeeActivityLog } = await import("@/lib/roles");
   const { canUserAccessPage } = await import("@/lib/page-access");
+  const { PAGE_ACTION_SCOPES } = await import("@/lib/activity-avatar");
   const session = await requireAuth();
   const role = session.user.role as import("@/lib/roles").UserRole;
-  if (canSeeActivityLog(role)) return session;
+  if (canSeeActivityLog(role)) return null;
+  const allowed: string[] = [];
   for (const page of ["medical_records", "patient_portal", "representative_docs", "rfc"])
-    if (await canUserAccessPage(Number(session.user.id), role, page)) return session;
-  throw new Error("You do not have permission to view the activity log.");
+    if (await canUserAccessPage(Number(session.user.id), role, page))
+      allowed.push(...PAGE_ACTION_SCOPES[page]);
+  if (!allowed.length) throw new Error("You do not have permission to view the activity log.");
+  return allowed;
 }
 
 
@@ -1810,10 +1816,15 @@ export async function fetchActivityLog(params: {
   total: number;
   users: { id: number; name: string }[];
 }> {
-  await requireActivityLogAccess();
+  const allowedActions = await requireActivityLogAccess();
   const conditions: string[] = [];
   const values: unknown[] = [];
   let idx = 1;
+  if (allowedActions) {
+    conditions.push(`a.action = ANY($${idx})`);
+    values.push(allowedActions);
+    idx++;
+  }
 
   // Resolve current user id for per-user ack joins (only if ackScope is set)
   let currentUserId: number | null = null;
