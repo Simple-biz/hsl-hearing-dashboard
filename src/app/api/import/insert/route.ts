@@ -1,3 +1,4 @@
+import { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -9,46 +10,8 @@ import { syncRepDocsStatusForHearingIds } from "@/lib/rep-docs-decision-sync";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-function formatSSN(raw: string): string | null {
-  if (!raw) return null;
-  const digits = String(raw).replace(/\D/g, "").slice(-4);
-  return digits.length > 0 ? digits.padStart(4, "0") : null;
-}
 
-function parseDate(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slash) {
-    const y = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
-    return `${y}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const n = Number(s);
-  if (!isNaN(n) && n > 40000 && n < 60000) {
-    return new Date((n - 25569) * 86400000).toISOString().split("T")[0];
-  }
-  return null;
-}
 
-function parseTime(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const ap = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (ap) {
-    let h = parseInt(ap[1]);
-    if (ap[3].toUpperCase() === "PM" && h !== 12) h += 12;
-    if (ap[3].toUpperCase() === "AM" && h === 12) h = 0;
-    return `${String(h).padStart(2, "0")}:${ap[2]}`;
-  }
-  if (/^\d{1,2}:\d{2}$/.test(s)) return s;
-  const d = Number(s);
-  if (!isNaN(d) && d >= 0 && d < 1) {
-    const m = Math.round(d * 1440);
-    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-  }
-  return s;
-}
 
 
 // Importable columns (must match DB schema)
@@ -163,14 +126,9 @@ export async function POST(req: NextRequest) {
 
         if (dbField === "representative") {
           const key = rawValue.toLowerCase().trim();
-          if (key === "wd - never assigned" || key === "never assigned") {
-            fields.assignment_status = "wd_never_assigned";
-          } else if (
-            key === "withdrawal" ||
-            key === "wd" ||
-            key === "withdrawn"
-          ) {
-            fields.assignment_status = "withdrawal";
+          const status = assignmentStatusFor(key);
+          if (status) {
+            fields.assignment_status = status;
           } else if (repLookup[key]) {
             fields.assigned_rep_id = repLookup[key];
           }
@@ -262,10 +220,7 @@ export async function POST(req: NextRequest) {
             "task_assigned",
           ].includes(dbField)
         ) {
-          fields[dbField] =
-            rawValue === "1" ||
-            rawValue.toLowerCase() === "true" ||
-            rawValue.toLowerCase() === "yes";
+          fields[dbField] = parseBool(rawValue);
         } else {
           fields[dbField] = rawValue;
         }

@@ -1,3 +1,4 @@
+import { formatSSN, parseDate, parseTime, assignmentStatusFor } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -6,11 +7,6 @@ import { db } from "@/lib/db";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-function formatSSN(raw: string): string | null {
-  if (!raw) return null;
-  const digits = String(raw).replace(/\D/g, "").slice(-4);
-  return digits.length > 0 ? digits.padStart(4, "0") : null;
-}
 
 // Tiny trigram-based similarity score, used for "did you mean ...?" rep
 // suggestions when a sheet name doesn't match any canonical name or alias.
@@ -31,42 +27,6 @@ function trigramSimilarity(a: string, b: string): number {
   let common = 0;
   for (const t of ta) if (tb.has(t)) common++;
   return common / Math.max(ta.size, tb.size);
-}
-
-// Normalize a time string for comparison: "8:30 AM" → "08:30",
-// "08:30:00" → "08:30", "8:30" → "08:30". Returns "" for empty/invalid input.
-// Lifted to module scope so the rescheduled-on-time-change check at the top
-// of the matching loop and the field-diff logic (deeper in) share the same
-// rules — otherwise a row could be classified differently than its diff.
-function normalizeTime(t: string): string {
-  if (!t) return "";
-  const s = t.trim();
-  const ap = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (ap) {
-    let h = parseInt(ap[1]);
-    if (ap[3].toUpperCase() === "PM" && h !== 12) h += 12;
-    if (ap[3].toUpperCase() === "AM" && h === 12) h = 0;
-    return `${String(h).padStart(2, "0")}:${ap[2]}`;
-  }
-  const hm = s.match(/^(\d{1,2}):(\d{2})/);
-  if (hm) return `${hm[1].padStart(2, "0")}:${hm[2]}`;
-  return s;
-}
-
-function parseDate(raw: string): string | null {
-  if (!raw) return null;
-  const s = String(raw).trim();
-  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slash) {
-    const y = slash[3].length === 2 ? `20${slash[3]}` : slash[3];
-    return `${y}-${slash[1].padStart(2, "0")}-${slash[2].padStart(2, "0")}`;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const n = Number(s);
-  if (!isNaN(n) && n > 40000 && n < 60000) {
-    return new Date((n - 25569) * 86400000).toISOString().split("T")[0];
-  }
-  return null;
 }
 
 // ─── POST /api/import/check-duplicates ──────────────────────────────────────
@@ -222,9 +182,9 @@ FROM hearings`,
     const d = row.hearing_date || "";
     const id = row.id as number;
 
-    if (c && s && d) tier1.set(`${c}|${s}|${d}`, id);
-    if (c && s && !tier2.has(`${c}|${s}`)) tier2.set(`${c}|${s}`, id);
-    if (c && d && !tier3.has(`${c}|${d}`)) tier3.set(`${c}|${d}`, id);
+    if (c && s && d) tier1.set(`${c}|${s}|${d}`.toLowerCase(), id);
+    if (c && s && !tier2.has(`${c}|${s}`.toLowerCase())) tier2.set(`${c}|${s}`.toLowerCase(), id);
+    if (c && d && !tier3.has(`${c}|${d}`.toLowerCase())) tier3.set(`${c}|${d}`.toLowerCase(), id);
     // Tier 4: SSN + date only (handles name typos) — only when fuzzy matching enabled
     if (fuzzy_name_match && s && d && !tier4.has(`${s}|${d}`))
       tier4.set(`${s}|${d}`, id);
@@ -235,10 +195,10 @@ FROM hearings`,
     // still take precedence (don't overwrite them).
     const cb = baseNameOf(c);
     if (cb && cb !== c) {
-      if (cb && s && d && !tier1.has(`${cb}|${s}|${d}`))
-        tier1.set(`${cb}|${s}|${d}`, id);
-      if (cb && s && !tier2.has(`${cb}|${s}`)) tier2.set(`${cb}|${s}`, id);
-      if (cb && d && !tier3.has(`${cb}|${d}`)) tier3.set(`${cb}|${d}`, id);
+      if (cb && s && d && !tier1.has(`${cb}|${s}|${d}`.toLowerCase()))
+        tier1.set(`${cb}|${s}|${d}`.toLowerCase(), id);
+      if (cb && s && !tier2.has(`${cb}|${s}`.toLowerCase())) tier2.set(`${cb}|${s}`.toLowerCase(), id);
+      if (cb && d && !tier3.has(`${cb}|${d}`.toLowerCase())) tier3.set(`${cb}|${d}`.toLowerCase(), id);
     }
   }
 
@@ -292,6 +252,7 @@ FROM hearings`,
   const duplicateRecords: Record<string, unknown>[] = [];
   const skippedRecords: Record<string, unknown>[] = [];
   const rescheduledRecords: Record<string, unknown>[] = [];
+  const seenInFile = new Map<string, number>();
   // Cache "did you mean ...?" candidates for each unmatched CSV rep name.
   // Keyed by lowercased CSV value so we only compute suggestions once per
   // distinct mystery name even if it appears on hundreds of rows.
@@ -417,7 +378,7 @@ FROM hearings`,
         // Check if this EXACT rescheduled name + SSN + date already exists (true duplicate)
         // If name+SSN match but date is different → it's a NEW reschedule, not already imported
         const exactTier1Key = `${claimant}|${ssnFormatted}|${hearingDate}`;
-        const alreadyImported = tier1.has(exactTier1Key);
+        const alreadyImported = tier1.has(exactTier1Key.toLowerCase());
 
         if (!alreadyImported) {
           // Find the record to update: first try exact name+SSN, then base name+SSN,
@@ -482,22 +443,22 @@ FROM hearings`,
 
     if (ssnFormatted && hearingDate) {
       existingId =
-        tier1.get(`${claimant}|${ssnFormatted}|${hearingDate}`) ??
+        tier1.get(`${claimant}|${ssnFormatted}|${hearingDate}`.toLowerCase()) ??
         (csvHasSuffix
-          ? tier1.get(`${csvBase}|${ssnFormatted}|${hearingDate}`)
+          ? tier1.get(`${csvBase}|${ssnFormatted}|${hearingDate}`.toLowerCase())
           : undefined) ??
         null;
     }
     if (!existingId && ssnFormatted) {
       existingId =
-        tier2.get(`${claimant}|${ssnFormatted}`) ??
-        (csvHasSuffix ? tier2.get(`${csvBase}|${ssnFormatted}`) : undefined) ??
+        tier2.get(`${claimant}|${ssnFormatted}`.toLowerCase()) ??
+        (csvHasSuffix ? tier2.get(`${csvBase}|${ssnFormatted}`.toLowerCase()) : undefined) ??
         null;
     }
     if (!existingId && hearingDate) {
       existingId =
-        tier3.get(`${claimant}|${hearingDate}`) ??
-        (csvHasSuffix ? tier3.get(`${csvBase}|${hearingDate}`) : undefined) ??
+        tier3.get(`${claimant}|${hearingDate}`.toLowerCase()) ??
+        (csvHasSuffix ? tier3.get(`${csvBase}|${hearingDate}`.toLowerCase()) : undefined) ??
         null;
     }
     // Tier 4: SSN + date only — catches name typos (only when fuzzy matching enabled).
@@ -584,8 +545,8 @@ FROM hearings`,
         mapping.hearing_time !== undefined
           ? String(row[mapping.hearing_time] || "").trim()
           : "";
-      const csvTime = normalizeTime(csvTimeRaw);
-      const dbTime = normalizeTime(String(dbRec?.hearing_time || ""));
+      const csvTime = (parseTime(csvTimeRaw) ?? "");
+      const dbTime = (parseTime(String(dbRec?.hearing_time || "")) ?? "");
       if (csvTime && dbTime && csvTime !== dbTime) {
         // CSV-compare-modal pre-tags rescheduled rows with "(Rescheduled)"
         // before sending the synthetic batch here, so `claimant` may already
@@ -692,14 +653,9 @@ FROM hearings`,
               const importLower = importVal.toLowerCase().trim();
 
               // Withdrawal values → surface as assignment_status diff, not rep diff
-              const isWdNeverAssigned =
-                importLower === "wd - never assigned" ||
-                importLower === "wd_never_assigned" ||
-                importLower === "never assigned";
-              const isWithdrawal =
-                importLower === "withdrawal" ||
-                importLower.startsWith("withdrawal -") ||
-                importLower.startsWith("wd -");
+              const status = assignmentStatusFor(importLower);
+              const isWdNeverAssigned = status === "wd_never_assigned";
+              const isWithdrawal = status === "withdrawal";
 
               if (isWdNeverAssigned) {
                 const dbStatus = String(
@@ -862,8 +818,8 @@ FROM hearings`,
             normDb = parseDate(String(dbRaw)) || String(dbRaw).trim();
             if (!normImport) continue; // unparseable import date — skip
           } else if (TIME_FIELDS.has(field)) {
-            normImport = normalizeTime(importVal);
-            normDb = normalizeTime(String(dbRaw));
+            normImport = (parseTime(importVal) ?? "");
+            normDb = (parseTime(String(dbRaw)) ?? "");
           } else if (field === "ssn_last_4") {
             normImport = importVal.replace(/\D/g, "").slice(-4);
             normDb = String(dbRaw).replace(/\D/g, "").slice(-4);
@@ -973,7 +929,16 @@ FROM hearings`,
       record.has_changes = changedFields.length > 0;
       duplicateRecords.push(record);
     } else {
-      newRecords.push(record);
+      // [HSLD-13-ST15] The same hearing twice in one sheet is imported once.
+      // shortcut: only within one request (2,000-row batch); a repeat in a later batch is not caught.
+      const fileKey = `${claimant}|${ssnFormatted ?? ""}|${hearingDate}`.toLowerCase();
+      const firstRow = seenInFile.get(fileKey);
+      if (firstRow !== undefined) {
+        skippedRecords.push({ ...record, reason: `Repeats row ${firstRow} of this file` });
+      } else {
+        seenInFile.set(fileKey, rowOffset + rowIndex + 2);
+        newRecords.push(record);
+      }
     }
   }
 
