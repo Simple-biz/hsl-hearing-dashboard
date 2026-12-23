@@ -5,11 +5,13 @@ import path from "node:path";
 const lib = await import(pathToFileURL(path.resolve("src/lib/import-parse.ts")).href);
 const { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor } = lib;
 
-// SSN: real digits only, never padded
+// SSN: real digits; only a digits-only cell gets its lost leading zeros back
 assert.equal(formatSSN("1234"), "1234");
 assert.equal(formatSSN("123-45-6789"), "6789");
 assert.equal(formatSSN("0042"), "0042");
-assert.equal(formatSSN("123"), null);
+assert.equal(formatSSN("42"), "0042");
+assert.equal(formatSSN(42), "0042");
+assert.equal(formatSSN("xxx-xx-123"), null);
 assert.equal(formatSSN(""), null);
 
 // Dates
