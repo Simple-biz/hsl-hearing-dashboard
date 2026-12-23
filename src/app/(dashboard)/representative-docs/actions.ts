@@ -385,8 +385,11 @@ async function recomputeOverallStatus(id: number) {
   else if (truthy === flags.length) status = "Complete";
   else status = "Incomplete";
 
+  // Withdrawn is an override (set by import or hearing status); a checklist
+  // tick must not clear it, same rule as the client. [HSLD-13-ST24]
   await db.query(
-    `UPDATE representative_docs SET overall_status = $1 WHERE id = $2`,
+    `UPDATE representative_docs SET overall_status = $1
+      WHERE id = $2 AND LOWER(COALESCE(overall_status, '')) <> 'withdrawn'`,
     [status, id],
   );
 }
