@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
 import { requireAuth } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
-import { sqlStartNY } from "@/lib/timezone";
+import { sqlStartNY, sqlDateNY } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -773,13 +773,13 @@ export async function fetchRepDocsChanges(params: {
   }
 
   if (params.dateFrom) {
-    conditions.push(`a.created_at >= $${idx}::date`);
+    conditions.push(`a.created_at >= ${sqlDateNY(idx)}`);
     values.push(params.dateFrom);
     idx++;
   }
 
   if (params.dateTo) {
-    conditions.push(`a.created_at < ($${idx}::date + INTERVAL '1 day')`);
+    conditions.push(`a.created_at < ${sqlDateNY(idx, "+ INTERVAL '1 day'")}`);
     values.push(params.dateTo);
     idx++;
   }
@@ -944,11 +944,11 @@ export async function fetchRepDocsAckLog(params: {
   } else if (params.dateRange === "this_month") {
     conditions.push(`ack.acknowledged_at >= ${sqlStartNY("month")}`);
   } else if (params.dateRange === "custom" && params.dateFrom) {
-    conditions.push(`ack.acknowledged_at >= $${idx}::date`);
+    conditions.push(`ack.acknowledged_at >= ${sqlDateNY(idx)}`);
     values.push(params.dateFrom);
     idx++;
     if (params.dateTo) {
-      conditions.push(`ack.acknowledged_at < ($${idx}::date + INTERVAL '1 day')`);
+      conditions.push(`ack.acknowledged_at < ${sqlDateNY(idx, "+ INTERVAL '1 day'")}`);
       values.push(params.dateTo);
       idx++;
     }

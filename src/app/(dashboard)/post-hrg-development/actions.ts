@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
-import { todayInNewYork } from "@/lib/timezone";
+import { todayInNewYork, sqlDateNY } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -1762,14 +1762,14 @@ export async function fetchPostHrgActivityLog(
   }
 
   if (params.fromDate) {
-    conditions.push(`a.created_at >= $${idx}::date`);
+    conditions.push(`a.created_at >= ${sqlDateNY(idx)}`);
     values.push(params.fromDate);
     idx++;
   }
 
   if (params.toDate) {
     // Inclusive: include the whole end day.
-    conditions.push(`a.created_at < ($${idx}::date + INTERVAL '1 day')`);
+    conditions.push(`a.created_at < ${sqlDateNY(idx, "+ INTERVAL '1 day'")}`);
     values.push(params.toDate);
     idx++;
   }

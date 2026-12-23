@@ -172,6 +172,13 @@ export function sqlStartNY(unit: "day" | "week" | "month", plus = ""): string {
   return `((date_trunc('${unit}', NOW() AT TIME ZONE 'America/New_York') ${plus}) AT TIME ZONE 'America/New_York')`;
 }
 
+/** [HSLD-13-ST22] A picked "YYYY-MM-DD" in query parameter $n as New York
+ *  midnight, for timestamptz columns; a bare `$n::date` would mean GMT
+ *  midnight. `plus` is added to the date first (e.g. "+ INTERVAL '1 day'"). */
+export function sqlDateNY(n: number, plus = ""): string {
+  return `(($${n}::date ${plus})::timestamp AT TIME ZONE 'America/New_York')`;
+}
+
 /** "YYYY-MM-DD" from a Date's own calendar fields (no UTC shift). */
 export function ymdLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
