@@ -189,7 +189,7 @@ export async function getPortalPageData(): Promise<PortalPageData> {
   // Available months derived from created_at (latest 12) — matches the
   // "Newest First" sort, which orders by created_at.
   const { rows: dateRows } = await db.query(
-    `SELECT DISTINCT TO_CHAR(created_at, 'YYYY-MM') AS val
+    `SELECT DISTINCT TO_CHAR(created_at AT TIME ZONE 'America/New_York', 'YYYY-MM') AS val
      FROM mr_patient_portal
      WHERE created_at IS NOT NULL
      ORDER BY val DESC
@@ -269,14 +269,14 @@ export async function getPortalEntries(
       Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12,
     };
     const mm = MONTH_NUM[filters.month];
-    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at) = ${mm}`);
+    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at AT TIME ZONE 'America/New_York') = ${mm}`);
   }
 
   // Year filter (4-digit) on created_at — independent of month.
   if (filters.year) {
     const yr = parseInt(filters.year, 10);
     if (Number.isFinite(yr) && yr >= 1900 && yr <= 9999) {
-      conditions.push(`EXTRACT(YEAR FROM p.created_at) = ${yr}`);
+      conditions.push(`EXTRACT(YEAR FROM p.created_at AT TIME ZONE 'America/New_York') = ${yr}`);
     }
   }
 
@@ -465,14 +465,14 @@ export async function getPortalReport(
       Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12,
     };
     const mm = MONTH_NUM[filters.month];
-    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at) = ${mm}`);
+    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at AT TIME ZONE 'America/New_York') = ${mm}`);
   }
 
   // Year filter (4-digit) on created_at — independent of month.
   if (filters.year) {
     const yr = parseInt(filters.year, 10);
     if (Number.isFinite(yr) && yr >= 1900 && yr <= 9999) {
-      conditions.push(`EXTRACT(YEAR FROM p.created_at) = ${yr}`);
+      conditions.push(`EXTRACT(YEAR FROM p.created_at AT TIME ZONE 'America/New_York') = ${yr}`);
     }
   }
 
@@ -653,7 +653,7 @@ export async function addPortalEntry(
     // entry_date is server-enforced to "today in Eastern time" — client input
     // is ignored so the displayed creation date can't be tampered with. We
     // use America/New_York (not literal 'EST') so DST is handled correctly.
-    // Neon sessions run in UTC by default, so a raw ${SQL_TODAY_NY} would roll
+    // Neon sessions run in UTC by default, so a raw CURRENT_DATE would roll
     // over at 7pm/8pm Eastern — not what users expect.
     // approved_by_tl_at mirrors $9: stamped on insert when approved=true,
     // otherwise NULL. Keeps the stamp aligned with the boolean from row birth.
