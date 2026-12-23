@@ -23,7 +23,7 @@ function getMonthsToRemind(): {
   daysRemaining: number;
   monthName: string;
 }[] {
-  const today = new Date(`${todayInNewYork()}T00:00:00`);
+  const today = new Date(`${todayInNewYork()}T12:00:00`);
   const results: {
     month: string;
     deadline: Date;

@@ -107,7 +107,7 @@ const fmtDate = (d: string | null) => {
 };
 
 function computeReport(rows: PostHrgDevRow[]): ReportData {
-  const today = new Date(`${todayInNewYork()}T00:00:00`); // [HSLD-13-ST16]
+  const today = new Date(`${todayInNewYork()}T12:00:00`); // [HSLD-13-ST16]
   today.setHours(0, 0, 0, 0);
   const sevenDaysOut = new Date(today);
   sevenDaysOut.setDate(today.getDate() + 7);
@@ -505,7 +505,7 @@ function CollapsibleTable({
                     className={cn(
                       "px-3 py-2 tabular-nums font-semibold",
                       r.deadline &&
-                        new Date(r.deadline + "T12:00:00") < new Date()
+                        r.deadline.slice(0, 10) < todayInNewYork()
                         ? "text-red-600 dark:text-red-400"
                         : "text-muted-foreground",
                     )}
@@ -1477,8 +1477,7 @@ export function PostHrgReportsModal({ open, onClose, recordType }: Props) {
                                 className={cn(
                                   "px-3 py-2 tabular-nums font-semibold whitespace-nowrap",
                                   r.deadline &&
-                                    new Date(r.deadline + "T12:00:00") <
-                                      new Date() &&
+                                    r.deadline.slice(0, 10) < todayInNewYork() &&
                                     r.status?.toLowerCase() !== "completed"
                                     ? "text-red-600 dark:text-red-400"
                                     : "text-muted-foreground",
