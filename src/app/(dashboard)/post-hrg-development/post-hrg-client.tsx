@@ -1094,7 +1094,11 @@ function DetailsModal({
 
   const removeNote = async (idx: number) => {
     try {
-      const result = await deletePostHrgDevNote(record.id, "details", idx);
+      const result = await deletePostHrgDevNote(record.id, "details", idx, notes[idx]?.date);
+      if (!result.success && result.updatedNotes) {
+        setNotes(parseNotes(result.updatedNotes));
+        alert(result.error);
+      }
       if (result.success) {
         setNotes(parseNotes(result.updatedNotes));
         onRecordUpdate({
@@ -1408,7 +1412,11 @@ function NoteModal({
 
   const removeNote = async (idx: number) => {
     try {
-      const result = await deletePostHrgDevNote(record.id, field, idx);
+      const result = await deletePostHrgDevNote(record.id, field, idx, notes[idx]?.date);
+      if (!result.success && result.updatedNotes) {
+        setNotes(parseNotes(result.updatedNotes));
+        alert(result.error);
+      }
       if (result.success) {
         setNotes(parseNotes(result.updatedNotes));
         onRecordUpdate({

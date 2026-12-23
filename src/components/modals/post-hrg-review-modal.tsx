@@ -391,7 +391,12 @@ function HearingReview({
     const { deleteDashboardPostHrgNote } = await import(
       "@/app/(dashboard)/actions"
     );
-    const r = await deleteDashboardPostHrgNote(hearingId, fullIdx);
+    const r = await deleteDashboardPostHrgNote(hearingId, fullIdx, target.date);
+    if (!r.success && r.updatedNotes) {
+      // The list changed since it was loaded: show the current one instead.
+      setNotes(parseNotes(r.updatedNotes));
+      alert(r.error);
+    }
     if (r.success) {
       const next = notes.filter((_, i) => i !== fullIdx);
       setNotes(next);
@@ -970,7 +975,11 @@ function PhdInternalReview({
     const { deletePostHrgDevNote } = await import(
       "@/app/(dashboard)/post-hrg-development/actions"
     );
-    const r = await deletePostHrgDevNote(phdRowId, "details", idx);
+    const r = await deletePostHrgDevNote(phdRowId, "details", idx, notes[idx]?.date);
+    if (!r.success && r.updatedNotes) {
+      setNotes(parseNotes(r.updatedNotes));
+      alert(r.error);
+    }
     if (r.success) {
       setNotes(parseNotes(r.updatedNotes));
       onPhdPatch({ details_notes: r.updatedNotes });
