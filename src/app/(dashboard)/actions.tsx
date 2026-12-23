@@ -1300,7 +1300,10 @@ export async function deleteHearing(hearingId: number) {
   const { logAction, getClaimantName } = await import("@/lib/activity-log");
   const claimant = await getClaimantName(hearingId);
   await db.query("DELETE FROM hearings WHERE id = $1", [hearingId]);
-  await logAction("hearing_deleted", `Deleted hearing: ${claimant}`, hearingId);
+  // The delete is done; a failed log line must not report it as failed.
+  await logAction("hearing_deleted", `Deleted hearing: ${claimant}`, hearingId).catch(
+    (e) => console.error("[deleteHearing] activity log failed", e),
+  );
 }
 
 export async function autoAssignSingle(hearingId: number) {
