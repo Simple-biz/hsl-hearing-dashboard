@@ -2481,6 +2481,13 @@ export async function archiveHearings(
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
+            medical_records_team, mr_team_assigned_at, date_added, created_at, updated_at,
+            mr_hearing_status, moa, five_day, assignment_timestamp, credited,
+            post_hrg_dev_status, post_hrg_requirements, post_hrg_deadline_prev,
+            post_hrg_deadline_changed_by, chronicle_link, ovh_link,
+            task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
+            five_day_notice_at, phi_sheet_complete_at, post_hrg_report, post_hrg_report_at,
+            client_engagement, poc, poc_synced_at,
             archived_by
           )
           SELECT
@@ -2495,6 +2502,13 @@ export async function archiveHearings(
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
+            medical_records_team, mr_team_assigned_at, date_added, created_at, updated_at,
+            mr_hearing_status, moa, five_day, assignment_timestamp, credited,
+            post_hrg_dev_status, post_hrg_requirements, post_hrg_deadline_prev,
+            post_hrg_deadline_changed_by, chronicle_link, ovh_link,
+            task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
+            five_day_notice_at, phi_sheet_complete_at, post_hrg_report, post_hrg_report_at,
+            client_engagement, poc, poc_synced_at,
             $2
           FROM hearings WHERE id = $1
           ON CONFLICT (hearing_id) DO NOTHING
@@ -2581,58 +2595,61 @@ export async function unarchiveHearing(archiveId: number) {
   if (!rows[0]) return { success: false, error: "Archive row not found" };
 
   try {
-    // Step 1: Copy back to hearings
-    console.log(
-      "[unarchive] Step 1: INSERT INTO hearings from archive id",
-      archiveId,
-    );
-    const insertResult = await db.query(
-      `INSERT INTO hearings (
-        id, claimant, ssn_last_4, claim_type,
-        hearing_date, hearing_time, time_zone, converted_time_est,
-        city, state, alj, manner_of_appearance, hearing_decision_status,
-        assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
-        medical_record_link, claimant_link, assignment_status,
-        task_assigned, rep_docs_complete, rep_docs_assigned_to,
-        fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-        post_hrg_review, post_hrg_notes, post_hrg_deadline,
-        claimant_location, representative_location,
-        medical_expert, vocational_expert,
-        status_date, entered_hearing_level_date, download_type
+    // [HSLD-13-ST11] One statement: copy every column back, then delete the
+    // archive row only if the copy happened. Rows archived before the missing
+    // columns were added have NULLs there, so NOT NULL columns fall back to
+    // the hearings defaults.
+    const restored = await db.query(
+      `WITH restored AS (
+        INSERT INTO hearings (
+          id, claimant, ssn_last_4, claim_type,
+          hearing_date, hearing_time, time_zone, converted_time_est,
+          city, state, alj, manner_of_appearance, hearing_decision_status,
+          assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
+          medical_record_link, claimant_link, assignment_status,
+          task_assigned, rep_docs_complete, rep_docs_assigned_to,
+          fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
+          post_hrg_review, post_hrg_notes, post_hrg_deadline,
+          claimant_location, representative_location,
+          medical_expert, vocational_expert,
+          status_date, entered_hearing_level_date, download_type,
+          medical_records_team, mr_team_assigned_at, date_added, created_at, updated_at,
+          mr_hearing_status, moa, five_day, assignment_timestamp, credited,
+          post_hrg_dev_status, post_hrg_requirements, post_hrg_deadline_prev,
+          post_hrg_deadline_changed_by, chronicle_link, ovh_link,
+          task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
+          five_day_notice_at, phi_sheet_complete_at, post_hrg_report, post_hrg_report_at,
+          client_engagement, poc, poc_synced_at
+        )
+        SELECT
+          hearing_id, claimant, ssn_last_4, claim_type,
+          hearing_date::date, hearing_time::time, time_zone, converted_time_est::time,
+          city, state, alj, manner_of_appearance, hearing_decision_status,
+          assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
+          medical_record_link, claimant_link, assignment_status,
+          task_assigned, rep_docs_complete, rep_docs_assigned_to,
+          fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
+          post_hrg_review, post_hrg_notes, post_hrg_deadline::date,
+          claimant_location, representative_location,
+          medical_expert, vocational_expert,
+          status_date::date, entered_hearing_level_date::date, download_type,
+          medical_records_team, mr_team_assigned_at,
+          COALESCE(date_added, NOW()), COALESCE(created_at, NOW()), COALESCE(updated_at, NOW()),
+          mr_hearing_status, COALESCE(moa, false), COALESCE(five_day, false),
+          assignment_timestamp, credited,
+          post_hrg_dev_status, post_hrg_requirements, post_hrg_deadline_prev,
+          post_hrg_deadline_changed_by, chronicle_link, ovh_link,
+          task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
+          five_day_notice_at, phi_sheet_complete_at,
+          COALESCE(post_hrg_report, false), post_hrg_report_at,
+          COALESCE(client_engagement, 'white'), poc, poc_synced_at
+        FROM archived_hearings WHERE id = $1
+        RETURNING id
       )
-      SELECT
-        hearing_id, claimant, ssn_last_4, claim_type,
-        hearing_date::date, hearing_time::time, time_zone, converted_time_est::time,
-        city, state, alj, manner_of_appearance, hearing_decision_status,
-        assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
-        medical_record_link, claimant_link, assignment_status,
-        task_assigned, rep_docs_complete, rep_docs_assigned_to,
-        fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-        post_hrg_review, post_hrg_notes, post_hrg_deadline::date,
-        claimant_location, representative_location,
-        medical_expert, vocational_expert,
-        status_date::date, entered_hearing_level_date::date, download_type
-      FROM archived_hearings WHERE id = $1`,
+      DELETE FROM archived_hearings WHERE id = $1 AND EXISTS (SELECT 1 FROM restored)`,
       [archiveId],
     );
-    console.log(
-      "[unarchive] Step 1 INSERT result — rowCount:",
-      insertResult.rowCount,
-    );
-
-    // Step 2: Delete from archive
-    console.log(
-      "[unarchive] Step 2: DELETE FROM archived_hearings id",
-      archiveId,
-    );
-    const deleteResult = await db.query(
-      "DELETE FROM archived_hearings WHERE id = $1",
-      [archiveId],
-    );
-    console.log(
-      "[unarchive] Step 2 DELETE result — rowCount:",
-      deleteResult.rowCount,
-    );
+    if (!restored.rowCount) return { success: false, error: "Hearing was not restored" };
   } catch (err) {
     console.error("[unarchive] CAUGHT ERROR:", err);
     return { success: false, error: String(err) };
