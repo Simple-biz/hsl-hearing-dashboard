@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
 import { requireAuth } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
+import { sqlStartNY } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -937,11 +938,11 @@ export async function fetchRepDocsAckLog(params: {
   let idx = 1;
 
   if (params.dateRange === "today") {
-    conditions.push("ack.acknowledged_at >= CURRENT_DATE");
+    conditions.push(`ack.acknowledged_at >= ${sqlStartNY("day")}`);
   } else if (params.dateRange === "this_week") {
-    conditions.push("ack.acknowledged_at >= date_trunc('week', CURRENT_DATE)");
+    conditions.push(`ack.acknowledged_at >= ${sqlStartNY("week")}`);
   } else if (params.dateRange === "this_month") {
-    conditions.push("ack.acknowledged_at >= date_trunc('month', CURRENT_DATE)");
+    conditions.push(`ack.acknowledged_at >= ${sqlStartNY("month")}`);
   } else if (params.dateRange === "custom" && params.dateFrom) {
     conditions.push(`ack.acknowledged_at >= $${idx}::date`);
     values.push(params.dateFrom);

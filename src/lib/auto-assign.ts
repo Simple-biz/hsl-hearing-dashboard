@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { todayInNewYork, ymdLocal } from "@/lib/timezone";
+import { todayInNewYork, ymdLocal, SQL_TODAY_NY } from "@/lib/timezone";
 
 /**
  * Auto-Assignment Engine for HSL Hearing Dashboard
@@ -575,7 +575,7 @@ export async function batchAssign(options: {
   let paramIdx = 1;
 
   if (options.monthFilter === "future") {
-    where += " AND hearing_date >= CURRENT_DATE";
+    where += ` AND hearing_date >= ${SQL_TODAY_NY}`;
   } else if (options.monthFilter !== "all" && options.monthFilter) {
     where += ` AND to_char(hearing_date, 'YYYY-MM') = $${paramIdx}`;
     params.push(options.monthFilter);

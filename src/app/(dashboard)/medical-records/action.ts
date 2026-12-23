@@ -38,6 +38,7 @@ import type {
 import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
+import { SQL_TODAY_NY } from "@/lib/timezone";
 
 // ─── Internal helper — writes to activity_log ────────────────────────────────
 // Column note: must be `description` (matches @/lib/activity-log and the
@@ -151,7 +152,7 @@ export async function getMrPivotPageData(
       SELECT COUNT(*) AS cnt
       FROM hearings
       WHERE mr_team_id IS NULL
-        AND hearing_date >= CURRENT_DATE
+        AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
     `),
 
@@ -160,7 +161,7 @@ export async function getMrPivotPageData(
       SELECT COUNT(*) AS cnt
       FROM hearings
       WHERE (task_assigned IS NULL OR task_assigned = false)
-        AND hearing_date >= CURRENT_DATE
+        AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
     `),
 
@@ -169,7 +170,7 @@ export async function getMrPivotPageData(
       SELECT id, claimant, hearing_date::text
       FROM hearings
       WHERE mr_team_id IS NULL
-        AND hearing_date >= CURRENT_DATE
+        AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
       ORDER BY hearing_date ASC
       LIMIT 1
@@ -180,7 +181,7 @@ export async function getMrPivotPageData(
       SELECT id, claimant, hearing_date::text
       FROM hearings
       WHERE (task_assigned IS NULL OR task_assigned = false)
-        AND hearing_date >= CURRENT_DATE
+        AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
       ORDER BY hearing_date ASC
       LIMIT 1
@@ -294,7 +295,7 @@ export async function getMrPivotPageData(
     db.query(`
       SELECT DISTINCT EXTRACT(YEAR FROM hearing_date)::int AS year
       FROM hearings
-      WHERE hearing_date >= CURRENT_DATE
+      WHERE hearing_date >= ${SQL_TODAY_NY}
       ORDER BY year ASC
     `),
 
@@ -498,7 +499,7 @@ export async function getMrPivotPageData(
       SELECT id, claimant, hearing_date::text
       FROM hearings
       WHERE mr_team_id IS NULL
-        AND hearing_date >= CURRENT_DATE
+        AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
       ORDER BY hearing_date ASC
       LIMIT 1
@@ -507,8 +508,8 @@ export async function getMrPivotPageData(
       SELECT COUNT(*) AS cnt
       FROM hearings
       WHERE mr_team_id IS NULL
-        AND hearing_date >= CURRENT_DATE
-        AND hearing_date <= CURRENT_DATE + INTERVAL '28 days'
+        AND hearing_date >= ${SQL_TODAY_NY}
+        AND hearing_date <= ${SQL_TODAY_NY} + INTERVAL '28 days'
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
     `),
   ]);
@@ -601,11 +602,11 @@ export async function getHearingsPaginated(
     filters.date_range !== "specific"
   ) {
     const ranges: Record<string, string> = {
-      today: `h.hearing_date = CURRENT_DATE`,
-      this_week: `h.hearing_date BETWEEN date_trunc('week', CURRENT_DATE) AND date_trunc('week', CURRENT_DATE) + INTERVAL '6 days'`,
-      this_month: `h.hearing_date BETWEEN date_trunc('month', CURRENT_DATE) AND (date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' - INTERVAL '1 day')`,
-      next_week: `h.hearing_date BETWEEN date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' AND date_trunc('week', CURRENT_DATE) + INTERVAL '13 days'`,
-      next_month: `h.hearing_date BETWEEN date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' AND date_trunc('month', CURRENT_DATE) + INTERVAL '2 months' - INTERVAL '1 day'`,
+      today: `h.hearing_date = ${SQL_TODAY_NY}`,
+      this_week: `h.hearing_date BETWEEN date_trunc('week', ${SQL_TODAY_NY}) AND date_trunc('week', ${SQL_TODAY_NY}) + INTERVAL '6 days'`,
+      this_month: `h.hearing_date BETWEEN date_trunc('month', ${SQL_TODAY_NY}) AND (date_trunc('month', ${SQL_TODAY_NY}) + INTERVAL '1 month' - INTERVAL '1 day')`,
+      next_week: `h.hearing_date BETWEEN date_trunc('week', ${SQL_TODAY_NY}) + INTERVAL '7 days' AND date_trunc('week', ${SQL_TODAY_NY}) + INTERVAL '13 days'`,
+      next_month: `h.hearing_date BETWEEN date_trunc('month', ${SQL_TODAY_NY}) + INTERVAL '1 month' AND date_trunc('month', ${SQL_TODAY_NY}) + INTERVAL '2 months' - INTERVAL '1 day'`,
     };
     if (ranges[filters.date_range]) where.push(ranges[filters.date_range]);
   } else if (filters.date_range === "specific" && filters.date_from) {
@@ -906,8 +907,8 @@ export async function assignJeromeUrgent(): Promise<{
     UPDATE hearings
     SET mr_team_id = $1, mr_team_assigned_at = NOW()
     WHERE mr_team_id IS NULL
-      AND hearing_date >= CURRENT_DATE
-      AND hearing_date <= CURRENT_DATE + INTERVAL '28 days'
+      AND hearing_date >= ${SQL_TODAY_NY}
+      AND hearing_date <= ${SQL_TODAY_NY} + INTERVAL '28 days'
       AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
     RETURNING id
   `, [jeromeId]);
@@ -938,15 +939,15 @@ export async function getRoundRobinState(): Promise<RoundRobinState> {
     `),
     db.query(`
       SELECT id, claimant, hearing_date::text FROM hearings
-      WHERE mr_team_id IS NULL AND hearing_date >= CURRENT_DATE
+      WHERE mr_team_id IS NULL AND hearing_date >= ${SQL_TODAY_NY}
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
       ORDER BY hearing_date ASC LIMIT 1
     `),
     db.query(`
       SELECT COUNT(*) AS cnt FROM hearings
       WHERE mr_team_id IS NULL
-        AND hearing_date >= CURRENT_DATE
-        AND hearing_date <= CURRENT_DATE + INTERVAL '28 days'
+        AND hearing_date >= ${SQL_TODAY_NY}
+        AND hearing_date <= ${SQL_TODAY_NY} + INTERVAL '28 days'
         AND (medical_record_status != 'WITHDRAWAL' OR medical_record_status IS NULL)
     `),
   ]);

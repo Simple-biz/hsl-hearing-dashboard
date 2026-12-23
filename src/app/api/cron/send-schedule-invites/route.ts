@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getScheduleDeadline } from "@/lib/schedule-deadline";
 import { randomPassword } from "@/lib/random-password";
+import { sqlStartNY } from "@/lib/timezone";
 
 // One bcrypt hash plus one webhook call per rep takes ~5s, mostly waiting
 // on n8n. Run one after another, ~59 reps passed Vercel's 300s default and
@@ -140,7 +141,7 @@ export async function GET(request: Request) {
     // so an active token created this month means the rep has a working link.
     const { rows: doneRows } = await db.query(
       `SELECT DISTINCT rep_id FROM rep_schedule_tokens
-       WHERE is_active = true AND created_at >= date_trunc('month', NOW())`,
+       WHERE is_active = true AND created_at >= ${sqlStartNY("month")}`,
     );
     const doneRepIds = new Set<number>(doneRows.map((r) => r.rep_id));
     // A single-rep run always sends, so it can be repeated as a check.
