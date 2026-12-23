@@ -13,127 +13,15 @@
 // `user_field_access` table created in 20260427_create_user_field_access.sql.
 
 import { db } from "@/lib/db";
+import type { UserRole } from "@/lib/roles";
 import {
-  canEditField,
-  MR_PIVOT_EDITABLE,
-  PAGE_ACCESS,
-  type UserRole,
-} from "@/lib/roles";
-import type { FieldAccessPageKey } from "@/lib/field-access-catalog";
+  resolveRoleDefault,
+  type FieldAccessPageKey,
+} from "@/lib/field-access-catalog";
 
-// Per-page role-default resolvers. Add a branch when wiring a new page.
-export function resolveRoleDefault(
-  role: UserRole,
-  pageKey: FieldAccessPageKey,
-  fieldKey: string,
-): boolean {
-  switch (pageKey) {
-    case "dashboard":
-      return canEditField(role, fieldKey);
-    case "medical_records":
-      // MR pivot has explicit per-field whitelists in MR_PIVOT_EDITABLE.
-      // Anything not in the map = not editable on the pivot.
-      return (MR_PIVOT_EDITABLE[fieldKey] ?? []).includes(role);
-    case "post_hrg_development":
-      // Requirements and record_type are admin-only. Requirements matches
-      // ROLES_CAN_EDIT_REQUIREMENTS in post-hrg-review-modal.tsx (system/admin
-      // curate the formal block). record_type is admin-only because mistagging
-      // shifts the row's downstream behavior (MR rows feed the dashboard
-      // sync), and correcting it is an admin-supervised operation.
-      if (fieldKey === "requirements" || fieldKey === "record_type")
-        return role === "system_admin" || role === "admin";
-      // Other fields: page-level access only — anyone on the page can edit.
-      return PAGE_ACCESS.post_hrg_development.includes(role);
-    case "representative_docs":
-      // Same flat model as PHD.
-      return PAGE_ACCESS.representative_docs.includes(role);
-    case "rfc":
-      // Action-style keys mirror RFC_PAGE_ACTIONS in roles.ts so default
-      // behavior is identical to what existed before the override layer.
-      switch (fieldKey) {
-        case "create_entry":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-          ].includes(role);
-        case "edit_entry":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-          ].includes(role);
-        case "delete_entry":
-          return ["system_admin", "admin", "manager"].includes(role);
-        case "update_status":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-          ].includes(role);
-        case "assign_team":
-          // Mirror of canAssignTeam in deriveRfcPermissions (types.ts).
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-          ].includes(role);
-        default:
-          return false;
-      }
-    case "patient_portal":
-      // Mirrors derivePortalPermissions in patient-portal/types.ts so the
-      // role default is identical to today's behavior.
-      switch (fieldKey) {
-        case "create_entry":
-        case "edit_entry":
-          // canEdit list
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-            "hearings_admin",
-          ].includes(role);
-        case "delete_entry":
-          // canManage list — excludes mr_agent
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "hearings_admin",
-          ].includes(role);
-        case "assign_specialist":
-          // canAssignSpecialist list — includes mr_agent, excludes hearings_admin
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-          ].includes(role);
-        default:
-          return false;
-      }
-    default:
-      return false;
-  }
-}
+// The pure role-default rule lives in the client-safe catalog so the access
+// window uses the same one. [HSLD-13-ST26]
+export { resolveRoleDefault };
 
 /**
  * Async — used by mutating server actions. Looks up the override row, falls

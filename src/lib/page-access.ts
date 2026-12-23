@@ -14,21 +14,14 @@
 import { db } from "@/lib/db";
 import { PAGE_ACCESS, type UserRole } from "@/lib/roles";
 import {
-  ALLOWLIST_PAGES,
   isPageAccessKey,
+  resolvePageRoleDefault,
   VISIBLE_PAGE_KEYS,
   type PageAccessKey,
 } from "@/lib/page-access-catalog";
 
-/** Role default for a page — no per-user override applied. */
-export function resolvePageRoleDefault(
-  role: UserRole,
-  pageKey: string,
-): boolean {
-  if ((ALLOWLIST_PAGES as string[]).includes(pageKey)) return false;
-  const allowed = PAGE_ACCESS[pageKey];
-  return allowed ? allowed.includes(role) : false;
-}
+// Pure rule lives in the client-safe catalog. [HSLD-13-ST26]
+export { resolvePageRoleDefault };
 
 /**
  * Async — used by page route guards. Looks up the override row, falls back

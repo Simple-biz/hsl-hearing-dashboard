@@ -13,115 +13,18 @@ import {
   setUserPageAccess,
   resetUserPageAccess,
 } from "@/app/(dashboard)/admin/actions";
+// One role-default rule, shared with the server. [HSLD-13-ST26]
 import {
   FIELD_ACCESS_CATALOG,
+  resolveRoleDefault,
   type FieldAccessPageKey,
 } from "@/lib/field-access-catalog";
 import {
   VISIBLE_PAGE_ACCESS_CATALOG,
-  ALLOWLIST_PAGES,
+  resolvePageRoleDefault,
   type PageAccessKey,
 } from "@/lib/page-access-catalog";
-import {
-  canEditField,
-  MR_PIVOT_EDITABLE,
-  PAGE_ACCESS,
-  type UserRole,
-} from "@/lib/roles";
-
-// Per-page role-default resolver — mirrors lib/field-access.ts so the modal
-// can show "what would the role default be" for each checkbox without an
-// extra round trip. Keep these two switches in sync.
-function resolveRoleDefault(
-  role: UserRole,
-  pageKey: FieldAccessPageKey,
-  fieldKey: string,
-): boolean {
-  switch (pageKey) {
-    case "dashboard":
-      return canEditField(role, fieldKey);
-    case "medical_records":
-      return (MR_PIVOT_EDITABLE[fieldKey] ?? []).includes(role);
-    case "post_hrg_development":
-      if (fieldKey === "requirements")
-        return role === "system_admin" || role === "admin";
-      return PAGE_ACCESS.post_hrg_development.includes(role);
-    case "representative_docs":
-      return PAGE_ACCESS.representative_docs.includes(role);
-    case "rfc":
-      // Mirror of RFC_PAGE_ACTIONS in roles.ts (action-style keys).
-      switch (fieldKey) {
-        case "create_entry":
-        case "assign_team":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-          ].includes(role);
-        case "edit_entry":
-        case "update_status":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-          ].includes(role);
-        case "delete_entry":
-          return ["system_admin", "admin", "manager"].includes(role);
-        default:
-          return false;
-      }
-    case "patient_portal":
-      // Mirror of derivePortalPermissions in patient-portal/types.ts.
-      switch (fieldKey) {
-        case "create_entry":
-        case "edit_entry":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-            "hearings_admin",
-          ].includes(role);
-        case "delete_entry":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "hearings_admin",
-          ].includes(role);
-        case "assign_specialist":
-          return [
-            "system_admin",
-            "admin",
-            "manager",
-            "mr_admin",
-            "mr_lead",
-            "mr_agent",
-          ].includes(role);
-        default:
-          return false;
-      }
-    default:
-      return false;
-  }
-}
-
-// Page-access role default — mirrors lib/page-access.ts resolvePageRoleDefault.
-// Allowlist pages have no role default; access only via an explicit grant.
-function resolvePageDefault(role: UserRole, pageKey: string): boolean {
-  if ((ALLOWLIST_PAGES as string[]).includes(pageKey)) return false;
-  const allowed = PAGE_ACCESS[pageKey];
-  return allowed ? allowed.includes(role) : false;
-}
+import type { UserRole } from "@/lib/roles";
 
 type Tab = "pages" | "fields";
 
@@ -192,7 +95,7 @@ export function UserAccessModal({ open, user, onClose }: Props) {
           p.key,
           overridesMap.has(p.key)
             ? overridesMap.get(p.key)!
-            : resolvePageDefault(user.role, p.key),
+            : resolvePageRoleDefault(user.role, p.key),
         );
       }
       setPageEffective(merged);
@@ -236,7 +139,7 @@ export function UserAccessModal({ open, user, onClose }: Props) {
         p.key,
         pageSaved.has(p.key)
           ? (pageSaved.get(p.key) as boolean)
-          : resolvePageDefault(user.role, p.key),
+          : resolvePageRoleDefault(user.role, p.key),
       );
     }
     return m;
@@ -293,7 +196,7 @@ export function UserAccessModal({ open, user, onClose }: Props) {
       } else {
         for (const key of dirtyPages) {
           const next = pageEffective.get(key) ?? false;
-          const roleDefault = resolvePageDefault(user.role, key);
+          const roleDefault = resolvePageRoleDefault(user.role, key);
           await setUserPageAccess(
             user.id,
             key as PageAccessKey,
