@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { toast } from "sonner";
-import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { getScheduleDeadline, daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
+import { todayInNewYork } from "@/lib/timezone";
 
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { AppHeader } from "@/components/layout/app-header";
@@ -196,12 +197,9 @@ export function ScheduleClient({
   const [year, month] = selectedMonth.split("-").map(Number);
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDayOfWeek = new Date(year, month - 1, 1).getDay();
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = todayInNewYork();
   const deadlineDate = getScheduleDeadline(selectedMonth);
-  const daysUntilDeadline = Math.ceil(
-    (deadlineDate.getTime() - new Date().setHours(0, 0, 0, 0)) /
-      (1000 * 60 * 60 * 24),
-  );
+  const daysUntilDeadline = daysUntilScheduleDeadline(selectedMonth, todayInNewYork());
   const isPastDeadline = daysUntilDeadline < 0;
   // If deadline passed but schedule is NOT locked (admin explicitly unlocked), rep can edit
   // If deadline passed AND schedule IS locked, only admin can edit

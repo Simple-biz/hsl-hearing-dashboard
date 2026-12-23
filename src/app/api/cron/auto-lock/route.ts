@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
+import { todayInNewYork } from "@/lib/timezone";
 
 /**
  * Auto-Lock Schedules Cron
@@ -24,10 +25,7 @@ function isDeadlinePassed(yearMonth: string): boolean {
   // from different formulas, so a >= vs > mismatch here was invisible --
   // now that both reference the same day, >= would auto-lock a rep's
   // schedule hours before the UI itself considers the day closed.
-  const deadline = getScheduleDeadline(yearMonth);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return today > deadline;
+  return daysUntilScheduleDeadline(yearMonth, todayInNewYork()) < 0;
 }
 
 function getDefaultAvailable(repType: string): boolean {

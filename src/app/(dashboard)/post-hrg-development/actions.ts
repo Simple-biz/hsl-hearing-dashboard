@@ -3,6 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
+import { todayInNewYork } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -333,8 +334,10 @@ export async function fetchPostHrgDevPage(
 
   if (params.overdueOnly) {
     conditions.push(
-      `(${reviewDeadline} IS NOT NULL AND ${reviewDeadline} < CURRENT_DATE AND LOWER(COALESCE(p.status, '')) <> 'completed')`,
+      `(${reviewDeadline} IS NOT NULL AND ${reviewDeadline} < $${idx}::date AND LOWER(COALESCE(p.status, '')) <> 'completed')`,
     );
+    values.push(todayInNewYork()); // [HSLD-13-ST16] New York's date, not the server's UTC one
+    idx++;
   }
 
   // Hide terminal-status rows (Completed, Records Closed, CL is unable to
@@ -430,7 +433,9 @@ export async function fetchPostHrgDevStats(
   await requireAnyPage("post_hrg_development");
   const where =
     recordType && recordType !== "all" ? `WHERE p.record_type = $1` : ``;
-  const values = recordType && recordType !== "all" ? [recordType] : [];
+  const values: string[] = recordType && recordType !== "all" ? [recordType] : [];
+  values.push(todayInNewYork()); // [HSLD-13-ST16] "today" for the overdue count
+  const todayParam = `$${values.length}::date`;
   const { rows } = await db.query(
     `
     SELECT
@@ -439,7 +444,7 @@ export async function fetchPostHrgDevStats(
       COUNT(*) FILTER (WHERE LOWER(p.status) = 'in progress')::int AS in_progress,
       COUNT(*) FILTER (WHERE LOWER(p.status) = 'completed')::int AS completed,
       COUNT(*) FILTER (
-        WHERE (CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END) < CURRENT_DATE
+        WHERE (CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END) < ${todayParam}
         AND (LOWER(p.status) IS DISTINCT FROM 'completed')
         AND (LOWER(p.status) IS DISTINCT FROM 'records closed')
         AND (LOWER(p.status) IS DISTINCT FROM 'cl is unable to provide')

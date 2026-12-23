@@ -45,6 +45,7 @@ import {
 import { PostHrgReportsModal } from "@/components/modals/post-hrg-reports-modal";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -822,7 +823,7 @@ function PostHrgCell({
   if (deadline) {
     const dd = new Date(deadline + "T12:00:00");
     const today = new Date(
-      new Date().toISOString().split("T")[0] + "T12:00:00",
+      todayInNewYork() + "T12:00:00",
     );
     const fmt = new Date(deadline + "T12:00:00").toLocaleDateString("en-US", {
       month: "short",
@@ -1726,8 +1727,7 @@ const fmtDate = (d: string | null) => {
 
 function getHearingDateCls(dateStr: string | null): string {
   if (!dateStr) return "";
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = new Date(`${todayInNewYork()}T00:00:00`);
   const d = new Date(dateStr + "T12:00:00");
   const diffDays = Math.round(
     (d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
@@ -1756,7 +1756,8 @@ const isOverdueCheck = (r: PostHrgDevRow) => {
   const deadline =
     r.record_type === "MR" && r.hearing_id ? r.post_hrg_deadline : r.deadline;
   if (!deadline || TERMINAL_STATUSES.includes(s)) return false;
-  return new Date(deadline) < new Date();
+  // [HSLD-13-ST16] Overdue the day after the deadline, in New York.
+  return deadline.slice(0, 10) < todayInNewYork();
 };
 
 // ─── Memoized Row ─────────────────────────────────────────────────────────────
@@ -2337,9 +2338,8 @@ export function PostHrgClient({
   const computeDateRange = useCallback(
     (preset: string): { from: string; to: string } => {
       if (!preset || preset === "custom") return { from: "", to: "" };
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const iso = (d: Date) => d.toISOString().slice(0, 10);
+      const today = new Date(`${todayInNewYork()}T00:00:00`);
+      const iso = ymdLocal;
 
       if (preset === "yesterday") {
         const y = new Date(today);

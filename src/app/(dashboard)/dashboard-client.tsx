@@ -101,6 +101,7 @@ import type {
   RepWithCount,
   DashboardStats,
 } from "./actions";
+import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 
 // ── Types ──
 interface HearingFilters {
@@ -1445,7 +1446,7 @@ function PostHrgCell({
 
   if (deadline) {
     const dd = parseDate(deadline);
-    const today = parseDate(new Date().toISOString().split("T")[0]);
+    const today = parseDate(todayInNewYork());
     if (dd < today) {
       badgeClass =
         "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 hover:bg-red-200";
@@ -1652,8 +1653,8 @@ const FilterBar = memo(function FilterBar({
     const next = { ...filters, [key]: v };
     // Date presets auto-fill dateFrom/dateTo
     if (key === "datePreset") {
-      const today = new Date();
-      const fmt = (d: Date) => d.toISOString().split("T")[0];
+      const today = new Date(`${todayInNewYork()}T12:00:00`);
+      const fmt = ymdLocal;
       switch (value) {
         case "today":
           next.dateFrom = fmt(today);

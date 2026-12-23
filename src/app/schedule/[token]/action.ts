@@ -3,7 +3,8 @@
 import crypto from "crypto";
 import { db } from "@/lib/db";
 import { saveRepAvailabilityMonth } from "@/lib/rep-schedule";
-import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
+import { todayInNewYork } from "@/lib/timezone";
 import { logSystemActivity } from "@/lib/activity-log";
 import { normalizeEmail, normalizedEmailSql } from "@/lib/email-match";
 import { compare } from "bcryptjs";
@@ -376,10 +377,7 @@ export async function savePublicAvailability(
   // isPastDeadline calc, so the deadline day itself still counts as open
   // instead of the server cutting it off a full day earlier than the UI
   // shows. A staff-granted exception bypasses this entirely.
-  const deadline = getScheduleDeadline(yearMonth);
-  const todayMidnight = new Date();
-  todayMidnight.setHours(0, 0, 0, 0);
-  if (todayMidnight > deadline) {
+  if (daysUntilScheduleDeadline(yearMonth, todayInNewYork()) < 0) {
     const hasException = await hasDeadlineException(repId, yearMonth);
     if (!hasException)
       throw new Error(
@@ -393,10 +391,7 @@ export async function savePublicAvailability(
 export async function resetPublicSchedule(token: string, yearMonth: string) {
   const repId = await repIdForToken(token);
   const [yr, mo] = yearMonth.split("-").map(Number);
-  const deadline = getScheduleDeadline(yearMonth);
-  const todayMidnight = new Date();
-  todayMidnight.setHours(0, 0, 0, 0);
-  if (todayMidnight > deadline) {
+  if (daysUntilScheduleDeadline(yearMonth, todayInNewYork()) < 0) {
     const hasException = await hasDeadlineException(repId, yearMonth);
     if (!hasException)
       throw new Error("The submission deadline has passed.");
