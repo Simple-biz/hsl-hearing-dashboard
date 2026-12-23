@@ -45,7 +45,7 @@ import {
 import { PostHrgReportsModal } from "@/components/modals/post-hrg-reports-modal";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
-import { trimTrailingBlankRows } from "@/lib/utils";
+import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -4335,7 +4335,7 @@ export function PostHrgClient({
                       <option value={-1}>-- Select --</option>
                       {sheets.map((s, i) => (
                         <option key={i} value={i}>
-                          {s.name} ({s.rows.length} rows)
+                          {s.name} ({filledRowCount(s.rows)} rows)
                         </option>
                       ))}
                     </select>
@@ -4345,7 +4345,7 @@ export function PostHrgClient({
                   <div className="mb-4 text-sm text-muted-foreground">
                     Sheet <strong>&apos;{currentSheet.name}&apos;</strong>:{" "}
                     {currentSheet.headers.length} cols,{" "}
-                    {currentSheet.rows.length} rows
+                    {filledRowCount(currentSheet.rows)} rows
                   </div>
                 )}
                 <div className="mt-6 flex items-center justify-between gap-3">
@@ -4443,7 +4443,7 @@ export function PostHrgClient({
               <div className={CARD}>
                 <h2 className="text-lg font-semibold mb-1">👀 Preview</h2>
                 <p className="text-sm text-muted-foreground mb-4">
-                  {currentSheet.rows.length} rows to import
+                  {filledRowCount(currentSheet.rows)} rows to import
                 </p>
                 <div className="max-h-96 overflow-auto rounded-lg border">
                   <table className="w-full text-xs">
@@ -4497,7 +4497,7 @@ export function PostHrgClient({
                     ← Back
                   </button>
                   <button className={BTN_SUCCESS} onClick={runImport}>
-                    ✅ Import {currentSheet.rows.length} Records
+                    ✅ Import {filledRowCount(currentSheet.rows)} Records
                   </button>
                 </div>
               </div>

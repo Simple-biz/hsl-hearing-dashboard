@@ -7,7 +7,7 @@ import { AppHeader } from "@/components/layout";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
-import { trimTrailingBlankRows } from "@/lib/utils";
+import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -1121,7 +1121,7 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
                   )}
                   {sheets.map((s, i) => (
                     <option key={i} value={i}>
-                      {s.name} ({s.rows.length} rows)
+                      {s.name} ({filledRowCount(s.rows)} rows)
                     </option>
                   ))}
                 </select>
@@ -1133,7 +1133,7 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
               <div className="mb-4 text-sm text-muted-foreground">
                 Sheet <strong>&apos;{currentSheet.name}&apos;</strong>:{" "}
                 {currentSheet.headers.length} columns,{" "}
-                {currentSheet.rows.length} rows
+                {filledRowCount(currentSheet.rows)} rows
               </div>
             )}
 

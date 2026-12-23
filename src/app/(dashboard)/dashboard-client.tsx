@@ -3577,12 +3577,15 @@ export function DashboardClient({
         changes.hearing_date !== undefined
       ) {
         const newTime = (
-          changes.hearing_time ?? String(original.hearing_time ?? "")
+          "hearing_time" in changes
+            ? (changes.hearing_time ?? "")
+            : String(original.hearing_time ?? "")
         ).slice(0, 5);
         const newTz = changes.time_zone ?? String(original.time_zone ?? "ET");
         const newDate =
           changes.hearing_date ?? String(original.hearing_date ?? "");
-        const converted = convertToEST(newTime, newTz, newDate);
+        // No time: there is nothing to convert, so clear it rather than invent 00:00.
+        const converted = newTime ? convertToEST(newTime, newTz, newDate) : null;
         await updateHearing(editHearing.id, "converted_time_est", converted);
       }
       for (const key of boolFields) {

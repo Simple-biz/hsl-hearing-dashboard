@@ -7,7 +7,7 @@ import { AppHeader } from "@/components/layout";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
-import { trimTrailingBlankRows } from "@/lib/utils";
+import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -1400,7 +1400,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
                   <option value={-1}>-- Select a sheet --</option>
                   {sheets.map((s, i) => (
                     <option key={i} value={i}>
-                      {s.name} ({s.rows.length} rows)
+                      {s.name} ({filledRowCount(s.rows)} rows)
                     </option>
                   ))}
                 </select>
@@ -1412,7 +1412,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
               <div className="mb-4 text-sm text-muted-foreground">
                 Sheet <strong>&apos;{currentSheet.name}&apos;</strong>:{" "}
                 {currentSheet.headers.length} columns,{" "}
-                {currentSheet.rows.length} rows
+                {filledRowCount(currentSheet.rows)} rows
               </div>
             )}
 
@@ -1521,7 +1521,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
                           (s, i) =>
                             i !== selectedSheet && (
                               <option key={i} value={i}>
-                                {s.name} ({s.rows.length} rows)
+                                {s.name} ({filledRowCount(s.rows)} rows)
                               </option>
                             ),
                         )}
@@ -2415,7 +2415,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
                   🔍 Sheet vs Database Comparison
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Sheet: {currentSheet?.rows.length.toLocaleString()} rows • DB:
+                  Sheet: {filledRowCount(currentSheet?.rows ?? []).toLocaleString()} rows • DB:
                   comparing by Claimant + Hearing Date
                 </p>
               </div>
