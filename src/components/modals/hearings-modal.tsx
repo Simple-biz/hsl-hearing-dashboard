@@ -38,6 +38,7 @@ import type {
   HearingFilters,
   Permissions,
 } from "@/app/(dashboard)/medical-records/action";
+import { applyMrPatch } from "@/app/(dashboard)/medical-records/types";
 
 // ─── Colour helpers ───────────────────────────────────────────────────────────
 
@@ -720,18 +721,10 @@ export function HearingsModal({
         const idx = prev.findIndex((h) => h.id === id);
         if (idx < 0) return prev;
         snapshot = prev[idx];
-        // Optimistic patch — flip the field immediately so the checkbox/select
-        // visually updates without waiting for the server roundtrip. For
-        // five_day_notice we also stamp/clear the companion `_at` column the
-        // way the server does (mirrors the MR Pivot's pattern).
-        const patch: Partial<Hearing> = { [field]: value as Hearing[keyof Hearing] };
-        if (field === "five_day_notice") {
-          (patch as Partial<Hearing>).five_day_notice_at = value
-            ? new Date().toISOString()
-            : null;
-        }
+        // Optimistic patch, the same rule as the MR page (a team change sets
+        // mr_team_id, which the select reads). [HSLD-13-ST28]
         const next = prev.slice();
-        next[idx] = { ...snapshot, ...patch };
+        next[idx] = applyMrPatch(snapshot, field, value, teams);
         return next;
       });
 
@@ -748,7 +741,7 @@ export function HearingsModal({
         console.error(`[hearings-modal] ${field} failed — reverted`, err);
       }
     },
-    [],
+    [teams],
   );
 
   const grouped = hearings.reduce<Record<string, Hearing[]>>((acc, h) => {

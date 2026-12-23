@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "./types";
+import { applyMrPatch } from "./types";
 
 import {
   getHearingsPaginated,
@@ -1888,40 +1889,11 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
     const claimant = snapshot.claimant ?? "";
 
     // 1) Apply the change locally before awaiting anything.
-    if (field === "mr_team") {
-      const teamId = value as number | null;
-      const team = teamId
-        ? data.medical_teams.find((t) => t.id === teamId)
-        : null;
-      setHearings((prev) =>
-        prev.map((h) =>
-          h.id === id
-            ? {
-                ...h,
-                mr_team_id: teamId,
-                mr_team_name: team?.team_name ?? null,
-                mr_team_color: team?.team_color ?? null,
-                mr_team_type: team?.team_type ?? null,
-              }
-            : h,
-        ),
-      );
-    } else if (field === "five_day_notice") {
-      // Mirror the server's NOW() stamp so the date shows immediately.
-      // The next refetch corrects the exact ms.
-      const stamp = value ? new Date().toISOString() : null;
-      setHearings((prev) =>
-        prev.map((h) =>
-          h.id === id
-            ? { ...h, five_day_notice: value as boolean, five_day_notice_at: stamp }
-            : h,
-        ),
-      );
-    } else {
-      setHearings((prev) =>
-        prev.map((h) => (h.id === id ? { ...h, [field]: value } : h)),
-      );
-    }
+    setHearings((prev) =>
+      prev.map((h) =>
+        h.id === id ? applyMrPatch(h, field, value, data.medical_teams) : h,
+      ),
+    );
 
     // 2) Fire the server action. On failure, revert.
     const actions: Record<string, (v: unknown) => Promise<unknown>> = {
