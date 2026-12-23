@@ -56,7 +56,7 @@ async function requirePortalPage() {
   return session;
 }
 import { logAction } from "@/lib/activity-log";
-import { SQL_TODAY_NY, sqlStartNY } from "@/lib/timezone";
+import { SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -324,12 +324,12 @@ export async function getPortalEntries(
     case "custom":
       if (filters.date_from) {
         p++;
-        conditions.push(`p.created_at >= $${p}::date`);
+        conditions.push(`p.created_at >= ${sqlDateNY(p)}`);
         params.push(filters.date_from);
       }
       if (filters.date_to) {
         p++;
-        conditions.push(`p.created_at < $${p}::date + INTERVAL '1 day'`);
+        conditions.push(`p.created_at < ${sqlDateNY(p, "+ INTERVAL '1 day'")}`);
         params.push(filters.date_to);
       }
       break;
@@ -517,12 +517,12 @@ export async function getPortalReport(
     case "custom":
       if (filters.date_from) {
         p++;
-        conditions.push(`p.created_at >= $${p}::date`);
+        conditions.push(`p.created_at >= ${sqlDateNY(p)}`);
         params.push(filters.date_from);
       }
       if (filters.date_to) {
         p++;
-        conditions.push(`p.created_at < $${p}::date + INTERVAL '1 day'`);
+        conditions.push(`p.created_at < ${sqlDateNY(p, "+ INTERVAL '1 day'")}`);
         params.push(filters.date_to);
       }
       break;

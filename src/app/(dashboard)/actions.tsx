@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
-import { convertToEST, SQL_TODAY_NY, sqlStartNY } from "@/lib/timezone";
+import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
 
 export interface HearingRow {
   id: number;
@@ -1876,11 +1876,11 @@ export async function fetchActivityLog(params: {
   } else if (params.dateRange === "this_month") {
     conditions.push(`a.created_at >= ${sqlStartNY("month")}`);
   } else if (params.dateRange === "custom" && params.dateFrom) {
-    conditions.push(`a.created_at >= $${idx}::date`);
+    conditions.push(`a.created_at >= ${sqlDateNY(idx)}`);
     values.push(params.dateFrom);
     idx++;
     if (params.dateTo) {
-      conditions.push(`a.created_at <= $${idx}::date + 1`);
+      conditions.push(`a.created_at <= ${sqlDateNY(idx, "+ 1")}`);
       values.push(params.dateTo);
       idx++;
     }
@@ -1997,10 +1997,10 @@ export async function fetchRepStats(params: {
     dateCondition =
       `AND h.assignment_timestamp >= ${sqlStartNY("month")}`;
   } else if (params.dateRange === "custom" && params.dateFrom) {
-    dateCondition = "AND h.assignment_timestamp >= $1::date";
+    dateCondition = `AND h.assignment_timestamp >= ${sqlDateNY(1)}`;
     values.push(params.dateFrom);
     if (params.dateTo) {
-      dateCondition += " AND h.assignment_timestamp <= $2::date + 1";
+      dateCondition += ` AND h.assignment_timestamp <= ${sqlDateNY(2, "+ 1")}`;
       values.push(params.dateTo);
     }
   }
