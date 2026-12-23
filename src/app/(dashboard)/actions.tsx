@@ -155,15 +155,15 @@ async function requireDashboardRule(rule: DashboardRule, what: string) {
 async function requireActivityLogAccess(): Promise<string[] | null> {
   const { requireAuth } = await import("@/lib/session");
   const { canSeeActivityLog } = await import("@/lib/roles");
-  const { canUserAccessPage } = await import("@/lib/page-access");
+  const { getUserPageAccessMap } = await import("@/lib/page-access");
   const { PAGE_ACTION_SCOPES } = await import("@/lib/activity-avatar");
   const session = await requireAuth();
   const role = session.user.role as import("@/lib/roles").UserRole;
   if (canSeeActivityLog(role)) return null;
-  const allowed: string[] = [];
-  for (const page of ["medical_records", "patient_portal", "representative_docs", "rfc"])
-    if (await canUserAccessPage(Number(session.user.id), role, page))
-      allowed.push(...PAGE_ACTION_SCOPES[page]);
+  const access = await getUserPageAccessMap(Number(session.user.id), role);
+  const allowed = ["medical_records", "patient_portal", "representative_docs", "rfc"]
+    .filter((page) => access[page])
+    .flatMap((page) => [...PAGE_ACTION_SCOPES[page]]);
   if (!allowed.length) throw new Error("You do not have permission to view the activity log.");
   return allowed;
 }

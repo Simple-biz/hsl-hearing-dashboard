@@ -181,6 +181,13 @@ export const PAGE_ACTION_SCOPES: Record<string, readonly string[]> = {
     "rep_docs_field_updated",
     "rep_docs_acknowledged",
     "rep_docs_imported",
+    // Also shown by the Rep Docs log tabs (representative-docs-client.tsx);
+    // the server limits Rep Docs-only users to this list ([HSLD-13-ST14]).
+    "field_updated",
+    "hearing_link_updated_from_repdocs",
+    "rep_assigned",
+    "rep_unassigned",
+    "rep_auto_assigned",
   ],
   medical_records: [
     "mr_link_updated",
@@ -201,5 +208,7 @@ export const PAGE_ACTION_SCOPES: Record<string, readonly string[]> = {
     "portal_specialist_assigned",
     "portal_entry_created",
     "portal_entry_deleted",
+    "portal_note_added",
+    "portal_note_deleted",
   ],
 };
