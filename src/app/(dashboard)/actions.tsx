@@ -1467,31 +1467,14 @@ export async function emailAllReps(monthFilter: string) {
   return { reps: rows, count: rows.length, emailsSent, emailsFailed };
 }
 
-// ── Auto-Assign All (uses full scoring engine from lib/auto-assign) ──
-export async function autoAssignAll(options: {
-  monthFilter: string;
-  selectedRepIds: number[];
-  distributionMode: "priority" | "balanced" | "workload";
-  totalLimit: number | null;
-  excludeRescheduled: boolean;
-  sendEmail?: boolean;
-}) {
+// [HSLD-13-ST18] The Auto Assign window assigns in chunks, then emails each rep
+// its count once from the breakdown it built.
+export async function sendAutoAssignEmails(
+  breakdown: { name: string; rep_type: string; count: number }[],
+) {
   await requireDashboardRule("canSeeAdminButtons", "manage hearings");
-  const { batchAssign, sendAssignmentNotifications } =
-    await import("@/lib/auto-assign");
-  const result = await batchAssign(options);
-
-  // Send minimal-alert notifications if requested
-  if (options.sendEmail && result.breakdown.length > 0) {
-    const emailResult = await sendAssignmentNotifications(result.breakdown);
-    return {
-      ...result,
-      emailsSent: emailResult.sent,
-      emailsFailed: emailResult.failed,
-    };
-  }
-
-  return { ...result, emailsSent: 0, emailsFailed: 0 };
+  const { sendAssignmentNotifications } = await import("@/lib/auto-assign");
+  return sendAssignmentNotifications(breakdown);
 }
 
 // ── Get unassigned hearing IDs for chunked processing ──
