@@ -1,6 +1,6 @@
 "use server";
 
-import { parseStoredNotes } from "@/lib/post-hrg-notes";
+import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
 
@@ -1104,7 +1104,8 @@ export async function addDashboardPostHrgNote(
   userName: string,
 ) {
   userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
-  await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_notes");
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
@@ -1145,7 +1146,8 @@ export async function editDashboardPostHrgNote(
   userName: string,
 ) {
   userName = (await requireHearingAccess(hearingId)).user.name || "Unknown";
-  await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_notes");
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const trimmed = newText.trim();
   if (!trimmed) {
     return {
@@ -1229,10 +1231,11 @@ export async function editDashboardPostHrgNote(
 export async function deleteDashboardPostHrgNote(
   hearingId: number,
   noteIndex: number,
-  expectedDate?: string,
+  expected?: { date: string; note: string },
 ) {
   await requireHearingAccess(hearingId);
-  await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_notes");
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const { rows } = await db.query(
     "SELECT post_hrg_notes, claimant FROM hearings WHERE id = $1",
     [hearingId],
@@ -1251,7 +1254,7 @@ export async function deleteDashboardPostHrgNote(
   }
   // The list may have changed since the caller loaded it; never delete a
   // different note than the one the user clicked.
-  if (expectedDate !== undefined && notes[noteIndex].date !== expectedDate) {
+  if (expected && !sameNote(notes[noteIndex], expected)) {
     return {
       success: false,
       error: "This note changed since you opened it. Refresh and try again.",

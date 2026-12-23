@@ -61,6 +61,12 @@ function parseNotes(raw: string | null | undefined): PostHrgNote[] {
   }
 }
 
+// Server actions hide their error text in production, so say it here.
+const NOTE_DENIED =
+  "The note was not saved. You may not have permission to change these notes; refresh and try again.";
+const CASCADE_DENIED =
+  "Saved here, but it was not copied to the other selected records. You may not have permission to change them there.";
+
 const ROLES_CAN_EDIT_NOTES = [
   "system_admin",
   "admin",
@@ -347,7 +353,8 @@ function HearingReview({
       await cascadePhdField(hearingId, field, value, targetList);
       onCascadeApplied?.({ hearingId, field, value, targets: targetList });
     } catch {
-      /* best-effort — primary already saved */
+      // Primary value is already saved; only the copy to the other records failed.
+      alert(CASCADE_DENIED);
     }
   };
 
@@ -378,6 +385,8 @@ function HearingReview({
         await updateHearing(hearingId, "post_hrg_deadline", deadline);
         onHearingPatch({ post_hrg_deadline: deadline });
       }
+    } catch {
+      alert(NOTE_DENIED);
     } finally {
       setSaving(false);
     }
@@ -391,10 +400,17 @@ function HearingReview({
     const { deleteDashboardPostHrgNote } = await import(
       "@/app/(dashboard)/actions"
     );
-    const r = await deleteDashboardPostHrgNote(hearingId, fullIdx, target.date);
+    let r: Awaited<ReturnType<typeof deleteDashboardPostHrgNote>>;
+    try {
+      r = await deleteDashboardPostHrgNote(hearingId, fullIdx, { date: target.date, note: target.note });
+    } catch {
+      alert(NOTE_DENIED);
+      return;
+    }
     if (!r.success && r.updatedNotes) {
       // The list changed since it was loaded: show the current one instead.
       setNotes(parseNotes(r.updatedNotes));
+      onHearingPatch({ post_hrg_notes: r.updatedNotes });
       alert(r.error);
     }
     if (r.success) {
@@ -894,7 +910,8 @@ function PhdInternalReview({
         targets: targetList,
       });
     } catch {
-      /* best-effort — primary already saved */
+      // Primary value is already saved; only the copy to the other records failed.
+      alert(CASCADE_DENIED);
     }
   };
 
@@ -965,6 +982,8 @@ function PhdInternalReview({
         onPhdPatch({ details_notes: r.updatedNotes });
         setNewNote("");
       }
+    } catch {
+      alert(NOTE_DENIED);
     } finally {
       setSaving(false);
     }
@@ -975,9 +994,18 @@ function PhdInternalReview({
     const { deletePostHrgDevNote } = await import(
       "@/app/(dashboard)/post-hrg-development/actions"
     );
-    const r = await deletePostHrgDevNote(phdRowId, "details", idx, notes[idx]?.date);
+    const target = notes[idx];
+    if (!target) return;
+    let r: Awaited<ReturnType<typeof deletePostHrgDevNote>>;
+    try {
+      r = await deletePostHrgDevNote(phdRowId, "details", idx, { date: target.date, note: target.note });
+    } catch {
+      alert(NOTE_DENIED);
+      return;
+    }
     if (!r.success && r.updatedNotes) {
       setNotes(parseNotes(r.updatedNotes));
+      onPhdPatch({ details_notes: r.updatedNotes });
       alert(r.error);
     }
     if (r.success) {

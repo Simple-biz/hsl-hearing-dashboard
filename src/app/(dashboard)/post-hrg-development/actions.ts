@@ -1,6 +1,6 @@
 "use server";
 
-import { parseStoredNotes } from "@/lib/post-hrg-notes";
+import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
 
@@ -1395,10 +1395,16 @@ export async function cascadePhdField(
   targets: PostHrgRecordType[],
 ): Promise<{ success: true; updated: number }> {
   await requireHearingAccess(hearingId);
-  // [HSLD-13-ST13] Same per-field rules as a direct edit of these fields.
-  await (await import("@/lib/field-access")).requireFieldAccess("post_hrg_development", field);
-  if (field === "deadline" && targets.includes("MR"))
-    await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_deadline");
+  // [HSLD-13-ST13] Same per-field rules as a direct edit of each table it
+  // writes: the PHD field for POST_HRG/REP rows, the dashboard field for MR.
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  if (targets.some((t) => t !== "MR"))
+    await requireFieldAccess("post_hrg_development", field);
+  if (targets.includes("MR"))
+    await requireFieldAccess(
+      "dashboard",
+      field === "deadline" ? "post_hrg_deadline" : "post_hrg_requirements",
+    );
   if (!hearingId || targets.length === 0) {
     return { success: true, updated: 0 };
   }
@@ -1556,7 +1562,8 @@ export async function addPostHrgDevNote(
 ) {
   const guard = await requirePostHrgRecordAccess(recordId);
   userName = guard.user.name || guard.user.email || "Unknown";
-  await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_notes");
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, record_type, hearing_id
@@ -1620,12 +1627,13 @@ export async function deletePostHrgDevNote(
   recordId: number,
   field: string,
   noteIndex: number,
-  expectedDate?: string,
+  expected?: { date: string; note: string },
 ) {
   await requirePostHrgRecordAccess(recordId);
   // Same note-editing roles as the Post HRG Review modal (ROLES_CAN_EDIT_NOTES),
   // which this page's roles are a subset of.
-  await (await import("@/lib/field-access")).requireFieldAccess("dashboard", "post_hrg_notes");
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "post_hrg_notes");
   const col = notesColumn(field);
   const { rows } = await db.query(
     `SELECT ${col}, claimant, hearing_id FROM post_hrg_development WHERE id = $1`,
@@ -1643,7 +1651,7 @@ export async function deletePostHrgDevNote(
       updatedNotes: JSON.stringify(notes),
     };
   }
-  if (expectedDate !== undefined && notes[noteIndex].date !== expectedDate) {
+  if (expected && !sameNote(notes[noteIndex], expected)) {
     return {
       success: false,
       error: "This note changed since you opened it. Refresh and try again.",
