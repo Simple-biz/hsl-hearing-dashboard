@@ -1,7 +1,8 @@
 // [HSLD-13-ST8] Self-test for the converted_time_est conversion (src/lib/timezone.ts).
 // Run from the project root: node scripts/timezone-selftest.mjs
 import assert from "node:assert/strict";
-const { convertToEST } = await import("../src/lib/timezone.ts");
+const { convertToEST, todayInNewYork, ymdLocal } = await import("../src/lib/timezone.ts");
+const { daysUntilScheduleDeadline } = await import("../src/lib/schedule-deadline.ts");
 
 const SUMMER = "2026-07-15";
 const WINTER = "2026-01-15";
@@ -31,5 +32,15 @@ assert.equal(convertToEST("08:15", "", SUMMER), "08:15:00");
 
 // No date: still converts (uses today's season).
 assert.match(convertToEST("10:00", "CT"), /^11:00:00$/);
+
+// [HSLD-13-ST16] "Today" is New York's date, not UTC's.
+assert.equal(todayInNewYork(new Date("2027-01-21T02:00:00Z")), "2027-01-20"); // 9 PM ET
+assert.equal(todayInNewYork(new Date("2027-01-21T05:30:00Z")), "2027-01-21"); // 00:30 ET
+assert.equal(todayInNewYork(new Date("2026-07-21T03:30:00Z")), "2026-07-20"); // 11:30 PM EDT
+assert.equal(ymdLocal(new Date(2027, 0, 5, 12)), "2027-01-05");
+// March 2027 schedule: deadline is 2027-01-20. Still open at 9 PM ET that day.
+assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-21T02:00:00Z"))), 0);
+assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-21T05:30:00Z"))), -1);
+assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-10T15:00:00Z"))), 10);
 
 console.log("timezone self-test: all passed");

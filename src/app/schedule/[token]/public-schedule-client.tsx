@@ -2,7 +2,8 @@
 
 import { useState, useMemo, useCallback } from "react";
 import { toast } from "sonner";
-import { getScheduleDeadline } from "@/lib/schedule-deadline";
+import { getScheduleDeadline, daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
+import { todayInNewYork } from "@/lib/timezone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -174,12 +175,9 @@ export function PublicScheduleClient({
   const [year, month] = selectedMonth.split("-").map(Number);
   const daysInMonth = new Date(year, month, 0).getDate();
   const firstDayOfWeek = new Date(year, month - 1, 1).getDay();
-  const todayStr = now.toISOString().split("T")[0];
+  const todayStr = todayInNewYork();
   const deadlineDate = getScheduleDeadline(selectedMonth);
-  const daysUntilDeadline = Math.ceil(
-    (deadlineDate.getTime() - new Date().setHours(0, 0, 0, 0)) /
-      (1000 * 60 * 60 * 24),
-  );
+  const daysUntilDeadline = daysUntilScheduleDeadline(selectedMonth, todayInNewYork());
   const isPastDeadline = daysUntilDeadline < 0;
   const monthName = new Date(year, month - 1, 1).toLocaleDateString("en-US", {
     month: "long",

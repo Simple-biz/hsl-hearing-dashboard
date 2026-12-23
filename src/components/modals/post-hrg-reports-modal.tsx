@@ -23,6 +23,7 @@ import type {
   PostHrgRecordType,
 } from "@/app/(dashboard)/post-hrg-development/actions";
 import { fetchPostHrgDevPage } from "@/app/(dashboard)/post-hrg-development/actions";
+import { todayInNewYork } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -106,7 +107,7 @@ const fmtDate = (d: string | null) => {
 };
 
 function computeReport(rows: PostHrgDevRow[]): ReportData {
-  const today = new Date();
+  const today = new Date(`${todayInNewYork()}T00:00:00`); // [HSLD-13-ST16]
   today.setHours(0, 0, 0, 0);
   const sevenDaysOut = new Date(today);
   sevenDaysOut.setDate(today.getDate() + 7);

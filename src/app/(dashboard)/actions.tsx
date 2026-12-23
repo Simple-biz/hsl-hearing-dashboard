@@ -374,13 +374,14 @@ export async function fetchHearingsPage(
 
   // Date presets
   if (params.datePreset && params.datePreset !== "custom") {
-    const today = new Date().toISOString().split("T")[0];
+    const { todayInNewYork, ymdLocal } = await import("@/lib/timezone");
+    const today = todayInNewYork();
     const addDays = (d: Date, n: number) => {
       const r = new Date(d);
       r.setDate(r.getDate() + n);
-      return r.toISOString().split("T")[0];
+      return ymdLocal(r);
     };
-    const d = new Date();
+    const d = new Date(`${today}T12:00:00`);
     switch (params.datePreset) {
       case "today":
         conditions.push(`h.hearing_date = $${idx}::date`);

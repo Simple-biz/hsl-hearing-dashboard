@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { todayInNewYork } from "@/lib/timezone";
 
 /**
  * Auto-Assignment Engine for HSL Hearing Dashboard
@@ -497,7 +498,7 @@ export async function assignSingleHearing(
       ? (hearing.hearing_date as Date).toISOString().slice(0, 10)
       : String(hearing.hearing_date).slice(0, 10);
 
-  if (hearingDateStr < new Date().toISOString().split("T")[0])
+  if (hearingDateStr < todayInNewYork())
     return { success: false, message: "Cannot assign past hearings" };
 
   // Get active reps
