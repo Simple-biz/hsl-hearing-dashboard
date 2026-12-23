@@ -22,16 +22,15 @@ import {
   updateRfcEntry,
   updateRfcField,
   deleteRfcEntry,
-  getRfcActivityLog,
 } from "./action";
 import type {
   RfcPageData,
   RfcEntry,
   RfcFilters,
   RfcStats,
-  RfcActivityLogEntry,
 } from "./action";
-import { RfcCommentModal } from "@/components/modals";
+import { ActivityLogModal, RfcCommentModal } from "@/components/modals";
+import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 
 // ─── Filter constants ─────────────────────────────────────────────────────────
 // Static Month options (Jan–Dec). Shared by both filter bars in this file.
@@ -480,124 +479,6 @@ function AddEditModal({
 }
 
 // ─── Activity Log Modal ───────────────────────────────────────────────────────
-
-function RfcActivityLogModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const [entries, setEntries] = useState<RfcActivityLogEntry[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const totalPages = Math.max(1, Math.ceil(total / 50));
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    async function fetchLog() {
-      setLoading(true);
-      const r = await getRfcActivityLog(page);
-      if (cancelled) return;
-      setEntries(r.entries);
-      setTotal(r.total);
-      setLoading(false);
-    }
-    fetchLog();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, page]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full sm:max-w-2xl max-h-[90vh] sm:max-h-[80vh] flex flex-col rounded-t-xl sm:rounded-xl border bg-card shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b bg-muted/50 px-5 py-4 shrink-0">
-          <h2 className="text-sm font-semibold">📋 RFC Activity Log</h2>
-          <button onClick={onClose}>
-            <X className="h-5 w-5 text-muted-foreground hover:text-foreground" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 py-3">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : entries.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground py-12">
-              No activity entries found.
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {entries.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-start gap-3 rounded-md px-2 py-2 hover:bg-muted/30"
-                >
-                  <span className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase bg-blue-100 text-blue-700">
-                    {e.action.replace(/_/g, " ")}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs">{e.details}</p>
-                    <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground">
-                      <span>
-                        {new Date(e.created_at).toLocaleString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                      {e.user_name && (
-                        <span>
-                          by{" "}
-                          <span className="font-medium text-foreground">
-                            {e.user_name}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-between border-t px-5 py-2.5 shrink-0">
-          <span className="text-xs text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => p - 1)}
-              className="h-7 w-7 flex items-center justify-center rounded border border-border disabled:opacity-40 hover:bg-muted"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => p + 1)}
-              className="h-7 w-7 flex items-center justify-center rounded border border-border disabled:opacity-40 hover:bg-muted"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── RFC Row (inline editing) ─────────────────────────────────────────────────
 
@@ -2135,10 +2016,14 @@ export function RfcClient(data: RfcPageData) {
           onSaved={() => load(filters)}
         />
       )}
-      <RfcActivityLogModal
-        open={showActivity}
-        onClose={() => setShowActivity(false)}
-      />
+      {showActivity && (
+        // The shared log window, scoped to RFC actions. [HSLD-13-ST23]
+        <ActivityLogModal
+          title="📋 RFC Activity Log"
+          scopedActions={[...PAGE_ACTION_SCOPES.rfc]}
+          onClose={() => setShowActivity(false)}
+        />
+      )}
       <ViewDetailsModal
         open={showViewDetails}
         onClose={() => setShowViewDetails(false)}
