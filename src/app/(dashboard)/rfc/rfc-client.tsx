@@ -723,10 +723,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`hearing_date-${entry.id}-${entry.hearing_date ?? ""}`}
             type="date"
-            value={entry.hearing_date ?? ""}
+            defaultValue={entry.hearing_date ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) => onUpdate(entry.id, "hearing_date", e.target.value)}
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.hearing_date ?? ""))
+                onUpdate(entry.id, "hearing_date", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.hearing_date)}</span>
@@ -811,10 +817,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`date_signed-${entry.id}-${entry.date_signed ?? ""}`}
             type="date"
-            value={entry.date_signed ?? ""}
+            defaultValue={entry.date_signed ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) => onUpdate(entry.id, "date_signed", e.target.value)}
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.date_signed ?? ""))
+                onUpdate(entry.id, "date_signed", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.date_signed)}</span>
@@ -886,12 +898,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`date_received-${entry.id}-${entry.date_received ?? ""}`}
             type="date"
-            value={entry.date_received ?? ""}
+            defaultValue={entry.date_received ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) =>
-              onUpdate(entry.id, "date_received", e.target.value)
-            }
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.date_received ?? ""))
+                onUpdate(entry.id, "date_received", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.date_received)}</span>
