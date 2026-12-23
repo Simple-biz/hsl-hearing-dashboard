@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getScheduleDeadline } from "@/lib/schedule-deadline";
 import { randomPassword } from "@/lib/random-password";
-import { sqlStartNY } from "@/lib/timezone";
+import { sqlStartNY, todayInNewYork } from "@/lib/timezone";
 
 // One bcrypt hash plus one webhook call per rep takes ~5s, mostly waiting
 // on n8n. Run one after another, ~59 reps passed Vercel's 300s default and
@@ -89,9 +89,10 @@ export async function GET(request: Request) {
     );
   }
 
-  // Target month is 2 months from now
-  const now = new Date();
-  const targetDate = new Date(now.getFullYear(), now.getMonth() + 2, 1);
+  // Target month is 2 months from now, in New York's month like the
+  // "already sent this month" check below. [HSLD-13-ST21]
+  const [nyYear, nyMonth] = todayInNewYork().split("-").map(Number);
+  const targetDate = new Date(nyYear, nyMonth - 1 + 2, 1);
   const targetMonth = `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, "0")}`;
   const monthName = targetDate.toLocaleDateString("en-US", {
     month: "long",
