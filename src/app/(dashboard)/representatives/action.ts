@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/session";
 import { canUserAccessPage } from "@/lib/page-access";
 import type { UserRole } from "@/lib/roles";
 import { randomPassword, PASSWORD_CHARS } from "@/lib/random-password";
+import { SQL_TODAY_NY } from "@/lib/timezone";
 
 // [HSLD-13-ST5] Every export here is callable directly, so each checks that
 // the caller may use the Representatives page. The page shows every button
@@ -46,10 +47,10 @@ export async function getRepDashboardData() {
   const { rows } = await db.query(
     `SELECT r.*,
        (SELECT COUNT(*)::int FROM hearings h WHERE h.assigned_rep_id = r.id
-         AND h.hearing_date >= date_trunc('week', CURRENT_DATE)
-         AND h.hearing_date < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days') AS this_week_count,
+         AND h.hearing_date >= date_trunc('week', ${SQL_TODAY_NY})
+         AND h.hearing_date < date_trunc('week', ${SQL_TODAY_NY}) + INTERVAL '7 days') AS this_week_count,
        (SELECT COUNT(*)::int FROM hearings h WHERE h.assigned_rep_id = r.id
-         AND h.hearing_date >= CURRENT_DATE) AS upcoming_count,
+         AND h.hearing_date >= ${SQL_TODAY_NY}) AS upcoming_count,
        (SELECT COUNT(*)::int FROM hearings h WHERE h.assigned_rep_id = r.id) AS total_count
      FROM representatives r
      ORDER BY CASE r.rep_type WHEN 'internal_advocates' THEN 1 WHEN 'in-house' THEN 2 ELSE 3 END, r.name`,

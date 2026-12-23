@@ -311,7 +311,7 @@ export async function fetchPostHrgDevPage(
     "(CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END)";
   const dateCol =
     params.dateField === "created_at"
-      ? "p.created_at::date"
+      ? "(p.created_at AT TIME ZONE 'America/New_York')::date"
       : params.dateField === "deadline"
         ? reviewDeadline
         : "p.hearing_date";

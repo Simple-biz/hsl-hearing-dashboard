@@ -56,6 +56,7 @@ async function requirePortalPage() {
   return session;
 }
 import { logAction } from "@/lib/activity-log";
+import { SQL_TODAY_NY, sqlStartNY } from "@/lib/timezone";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -285,38 +286,38 @@ export async function getPortalEntries(
   // past — the dropdown matches the screenshot the user requested.
   switch (filters.date_preset) {
     case "yesterday":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE - INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`);
       break;
     case "today":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
       break;
     case "tomorrow":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE + INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} + INTERVAL '1 day'`);
       break;
     case "this-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'",
+        `p.created_at >= ${sqlStartNY("week")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '7 days'")}`,
       );
       break;
     case "next-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '14 days'",
+        `p.created_at >= ${sqlStartNY("week", "+ INTERVAL '7 days'")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '14 days'")}`,
       );
       break;
     case "this-month":
       conditions.push(
-        "p.created_at >= date_trunc('month', CURRENT_DATE) AND p.created_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'",
+        `p.created_at >= ${sqlStartNY("month")} AND p.created_at < ${sqlStartNY("month", "+ INTERVAL '1 month'")}`,
       );
       break;
     case "next-30":
       conditions.push(
-        "p.created_at >= CURRENT_DATE AND p.created_at < CURRENT_DATE + INTERVAL '30 days'",
+        `p.created_at >= ${sqlStartNY("day")} AND p.created_at < ${sqlStartNY("day", "+ INTERVAL '30 days'")}`,
       );
       break;
     case "specific":
       if (filters.date_from) {
         p++;
-        conditions.push(`DATE(p.created_at) = $${p}::date`);
+        conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = $${p}::date`);
         params.push(filters.date_from);
       }
       break;
@@ -478,38 +479,38 @@ export async function getPortalReport(
   // Date-range preset on created_at — mirrors getPortalEntries exactly.
   switch (filters.date_preset) {
     case "yesterday":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE - INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`);
       break;
     case "today":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
       break;
     case "tomorrow":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE + INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} + INTERVAL '1 day'`);
       break;
     case "this-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'",
+        `p.created_at >= ${sqlStartNY("week")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '7 days'")}`,
       );
       break;
     case "next-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '14 days'",
+        `p.created_at >= ${sqlStartNY("week", "+ INTERVAL '7 days'")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '14 days'")}`,
       );
       break;
     case "this-month":
       conditions.push(
-        "p.created_at >= date_trunc('month', CURRENT_DATE) AND p.created_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'",
+        `p.created_at >= ${sqlStartNY("month")} AND p.created_at < ${sqlStartNY("month", "+ INTERVAL '1 month'")}`,
       );
       break;
     case "next-30":
       conditions.push(
-        "p.created_at >= CURRENT_DATE AND p.created_at < CURRENT_DATE + INTERVAL '30 days'",
+        `p.created_at >= ${sqlStartNY("day")} AND p.created_at < ${sqlStartNY("day", "+ INTERVAL '30 days'")}`,
       );
       break;
     case "specific":
       if (filters.date_from) {
         p++;
-        conditions.push(`DATE(p.created_at) = $${p}::date`);
+        conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = $${p}::date`);
         params.push(filters.date_from);
       }
       break;
@@ -652,7 +653,7 @@ export async function addPortalEntry(
     // entry_date is server-enforced to "today in Eastern time" — client input
     // is ignored so the displayed creation date can't be tampered with. We
     // use America/New_York (not literal 'EST') so DST is handled correctly.
-    // Neon sessions run in UTC by default, so a raw CURRENT_DATE would roll
+    // Neon sessions run in UTC by default, so a raw ${SQL_TODAY_NY} would roll
     // over at 7pm/8pm Eastern — not what users expect.
     // approved_by_tl_at mirrors $9: stamped on insert when approved=true,
     // otherwise NULL. Keeps the stamp aligned with the boolean from row birth.
@@ -1093,7 +1094,7 @@ export async function getPortalActivityLog(filters: {
   }
 
   if (filters.date_range === "today") {
-    conditions.push("DATE(a.created_at) = CURRENT_DATE");
+    conditions.push(`(a.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
   } else if (filters.date_range === "week") {
     conditions.push("a.created_at >= NOW() - INTERVAL '7 days'");
   } else if (filters.date_range === "month") {
