@@ -5,7 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
-import { convertToEST, todayInNewYork } from "@/lib/timezone";
+import { convertToEST } from "@/lib/timezone";
 import { parseStoredNotes } from "@/lib/post-hrg-notes";
 import { syncRepDocsStatusForHearing } from "@/lib/rep-docs-decision-sync";
 
@@ -185,10 +185,12 @@ async function appendImportNotes(hearingId: number, text: string): Promise<boole
     const seen = new Set(notes.map((n) => normalizeNote(n.note)));
     const start = notes.length;
     for (const line of newLines) {
-      // Keep the comment's own author and date, as insert does. [HSLD-13-ST62]
+      // Keep the comment's own author and date. [HSLD-13-ST62] With none, the
+      // run's full time: a date-only value reads as the day before in the
+      // note viewers. [HSLD-03-PR20]
       const { user, date, note } = parseCommentLine(line);
       if (!note || seen.has(normalizeNote(note))) continue;
-      notes.push({ user: user ?? "Import", date: date ?? todayInNewYork(), note });
+      notes.push({ user: user ?? "Import", date: date ?? new Date().toISOString(), note });
       seen.add(normalizeNote(note));
     }
     if (notes.length === start) return false;

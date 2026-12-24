@@ -175,19 +175,12 @@ export async function POST(req: NextRequest) {
           for (const line of rawComment.split("\n")) {
             // Same line parser as Update. [HSLD-13-ST62]
             const { user, date, note } = parseCommentLine(line);
-            if (user) {
+            if (note)
               noteEntries.push({
-                user,
+                user: user ?? "Imported",
                 date: date || new Date().toISOString(),
                 note,
               });
-            } else if (note) {
-              noteEntries.push({
-                user: "Imported",
-                date: new Date().toISOString(),
-                note,
-              });
-            }
           }
           if (noteEntries.length > 0) {
             fields.post_hrg_notes = JSON.stringify(noteEntries);
