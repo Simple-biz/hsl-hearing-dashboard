@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor, parseCommentLine } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -173,20 +173,19 @@ export async function POST(req: NextRequest) {
           const noteEntries: { user: string; date: string; note: string }[] =
             [];
           for (const line of rawComment.split("\n")) {
-            const authorMatch = line.match(
-              /^\[([^\]]+?)(?:\s*-\s*([^\]]+))?\]\s*(.*)/,
-            );
-            if (authorMatch) {
+            // Same line parser as Update. [HSLD-13-ST62]
+            const { user, date, note } = parseCommentLine(line);
+            if (user) {
               noteEntries.push({
-                user: authorMatch[1].trim(),
-                date: authorMatch[2]?.trim() || new Date().toISOString(),
-                note: authorMatch[3]?.trim() || "",
+                user,
+                date: date || new Date().toISOString(),
+                note,
               });
-            } else if (line.trim()) {
+            } else if (note) {
               noteEntries.push({
                 user: "Imported",
                 date: new Date().toISOString(),
-                note: line.trim(),
+                note,
               });
             }
           }

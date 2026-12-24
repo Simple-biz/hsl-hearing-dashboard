@@ -175,3 +175,17 @@ export function splitRepeats<
   }
   return { kept, repeats };
 }
+
+/** [HSLD-13-ST62] One line of a cell comment as the comment parser writes it:
+ *  "[Author - Mon D, YYYY] text", "[Author] text", or plain text. The dash
+ *  needs spaces round it, so a hyphenated name stays whole. */
+export function parseCommentLine(line: string): {
+  user: string | null;
+  date: string | null;
+  note: string;
+} {
+  const t = line.trim();
+  const m = t.match(/^\[([^\]]+?)(?:\s+-\s+([^\]]+))?\]\s*(.*)$/);
+  if (!m) return { user: null, date: null, note: t };
+  return { user: m[1].trim(), date: m[2]?.trim() || null, note: (m[3] ?? "").trim() };
+}
