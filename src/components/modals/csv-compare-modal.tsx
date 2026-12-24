@@ -149,12 +149,6 @@ export function CsvCompareModal({
   } | null>(null);
 
   useEffect(() => {
-    fetchAllHearingsForCompare(compareTarget).then((d) =>
-      setDbCount(d.totalCount),
-    );
-  }, [compareTarget]);
-
-  useEffect(() => {
     getArchivedChronicleKeys().then((keys) => {
       const set = new Set<string>();
       for (const k of keys) set.add(`${k.claimant_lower}|${k.ssn}|${k.hdate}`);
@@ -1018,6 +1012,7 @@ export function CsvCompareModal({
                       );
                       setResults(null);
                       setImportResult(null);
+                      setDbCount(null);
                     }}
                   >
                     <option value="raw_hearings">vs Raw Hearings</option>
