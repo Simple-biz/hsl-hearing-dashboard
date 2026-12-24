@@ -21,9 +21,9 @@ export type {
   TeamStatsData,
 } from "./types";
 
-import { derivePermissionsWithOverrides } from "./types";
-import type { UserRole } from "./types";
-import { getUserFieldOverridesPlain } from "@/lib/field-access";
+import type { UserRole, Permissions } from "./types";
+import { getUserFieldOverridesPlain, resolveFieldAccess } from "@/lib/field-access";
+import { canManageMrPivot } from "@/lib/roles";
 import type {
   MrTeam,
   Hearing,
@@ -64,7 +64,21 @@ export async function getMrPivotPageData(
   const overrides = userId
     ? await getUserFieldOverridesPlain(userId, "medical_records")
     : {};
-  const permissions = derivePermissionsWithOverrides(userRole, overrides);
+  // [HSLD-13-ST43] The same rule the write checks use (requireFieldAccess).
+  const can = (field: string) =>
+    resolveFieldAccess(userRole, "medical_records", field, overrides);
+  const permissions: Permissions = {
+    canManage: canManageMrPivot(userRole),
+    canEditMrTeam: can("mr_team_id"),
+    canEditMrStatus: can("medical_record_status"),
+    canEditWorksheet: can("medical_record_link"),
+    canEditFiveDay: can("five_day_notice"),
+    canEditDecisionStatus: can("hearing_decision_status"),
+    canEditMoa: can("manner_of_appearance"),
+    canEditTask: can("task_assigned"),
+    canEditCredited: can("credited"),
+    canEditClientEngagement: can("client_engagement"),
+  };
 
   const [
     statsRow,

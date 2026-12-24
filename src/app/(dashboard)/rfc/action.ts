@@ -15,7 +15,8 @@ export type {
   RfcComment,
 } from "./types";
 
-import { deriveRfcPermissions } from "./types";
+import { canRfcAction, type UserRole } from "@/lib/roles";
+import type { RfcPermissions } from "./types";
 import type {
   RfcUserRole,
   RfcEntry,
@@ -67,33 +68,21 @@ export async function getRfcPageData(
   userId?: number,
 ): Promise<RfcPageData> {
   await requireAnyPage("rfc");
-  const permissions = deriveRfcPermissions(userRole);
-
-  // Layer admin per-user overrides on top of the role default. An override
-  // row for the matching action key wins; missing rows fall back to the
-  // role default already in `permissions`. Mirrors the resolver in
-  // lib/field-access.ts so the UI matches what the server will accept.
-  if (userId) {
-    const { getUserFieldOverridesPlain } = await import("@/lib/field-access");
-    const overrides = await getUserFieldOverridesPlain(userId, "rfc");
-    if (Object.prototype.hasOwnProperty.call(overrides, "create_entry")) {
-      permissions.canCreate = overrides["create_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "edit_entry")) {
-      permissions.canEdit = overrides["edit_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "delete_entry")) {
-      permissions.canDelete = overrides["delete_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "assign_team")) {
-      permissions.canAssignTeam = overrides["assign_team"] === true;
-    }
-    // `update_status` is granular per-field (status / filed_to_oho /
-    // approved_by_tl) so it stays gated at the server only — there is no
-    // single permissions flag for it on the client today. The buttons that
-    // edit those fields are governed by canEdit; the server gate enforces
-    // the tighter update_status check when relevant.
-  }
+  // [HSLD-13-ST43] The same rule the write checks use (requireFieldAccess).
+  // `update_status` has no single flag here; the server checks it per field.
+  const { getUserFieldOverridesPlain, resolveFieldAccess } = await import(
+    "@/lib/field-access"
+  );
+  const overrides = userId ? await getUserFieldOverridesPlain(userId, "rfc") : {};
+  const can = (action: string) =>
+    resolveFieldAccess(userRole as UserRole, "rfc", action, overrides);
+  const permissions: RfcPermissions = {
+    canCreate: can("create_entry"),
+    canEdit: can("edit_entry"),
+    canDelete: can("delete_entry"),
+    canExport: canRfcAction(userRole as UserRole, "export"),
+    canAssignTeam: can("assign_team"),
+  };
 
   const [statsRows, docTypeRows, methodRows, teamRows, monthRows] =
     await Promise.all([
