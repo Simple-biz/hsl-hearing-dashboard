@@ -1300,7 +1300,10 @@ export async function deleteHearing(hearingId: number) {
   const { logAction, getClaimantName } = await import("@/lib/activity-log");
   const claimant = await getClaimantName(hearingId);
   await db.query("DELETE FROM hearings WHERE id = $1", [hearingId]);
-  await logAction("hearing_deleted", `Deleted hearing: ${claimant}`, hearingId);
+  // The delete is done; a failed log line must not report it as failed.
+  await logAction("hearing_deleted", `Deleted hearing: ${claimant}`, hearingId).catch(
+    (e) => console.error("[deleteHearing] activity log failed", e),
+  );
 }
 
 export async function autoAssignSingle(hearingId: number) {
@@ -1394,7 +1397,8 @@ export async function addHearing(form: {
 // ── Email All — trigger n8n webhook for each assigned rep ──
 export async function emailAllReps(monthFilter: string) {
   await requireDashboardRule("canSeeAdminButtons", "manage hearings");
-  let where = "h.assigned_rep_id IS NOT NULL";
+  // Active reps only, the same set getEmailPreviewStats counts. [HSLD-13-ST25]
+  let where = "h.assigned_rep_id IS NOT NULL AND r.is_active = true";
   const params: string[] = [];
 
   if (monthFilter === "future") {
@@ -2088,7 +2092,7 @@ export async function bulkEmailSelected(hearingIds: number[]) {
     `SELECT DISTINCT r.id, r.name, r.email, COUNT(h.id)::int AS hearing_count
      FROM hearings h
      JOIN representatives r ON r.id = h.assigned_rep_id
-     WHERE h.id = ANY($1) AND h.assigned_rep_id IS NOT NULL
+     WHERE h.id = ANY($1) AND h.assigned_rep_id IS NOT NULL AND r.is_active = true
      GROUP BY r.id, r.name, r.email
      ORDER BY r.name`,
     [hearingIds],
@@ -2498,7 +2502,12 @@ export async function archiveHearings(
             medical_record_link, claimant_link, assignment_status,
             task_assigned, rep_docs_complete, rep_docs_assigned_to,
             fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-            post_hrg_review, post_hrg_notes::jsonb, post_hrg_deadline,
+            post_hrg_review,
+            -- Imports can leave plain text here; store it as a JSON string
+            -- instead of failing the cast. [HSLD-13-ST33]
+            CASE WHEN post_hrg_notes ~ '^\\s*[\\[{]' THEN post_hrg_notes::jsonb
+                 ELSE to_jsonb(post_hrg_notes) END,
+            post_hrg_deadline,
             claimant_location, representative_location,
             medical_expert, vocational_expert,
             status_date, entered_hearing_level_date, download_type,
@@ -2625,11 +2634,19 @@ export async function unarchiveHearing(archiveId: number) {
           hearing_id, claimant, ssn_last_4, claim_type,
           hearing_date::date, hearing_time::time, time_zone, converted_time_est::time,
           city, state, alj, manner_of_appearance, hearing_decision_status,
-          assigned_rep_id, mr_team_id, brief_assigned_to, medical_record_status,
+          -- A rep or MR team deleted while archived restores as unassigned,
+          -- as ON DELETE SET NULL would have done live. [HSLD-13-ST34]
+          (SELECT r.id FROM representatives r WHERE r.id = assigned_rep_id),
+          (SELECT t.id FROM mr_teams t WHERE t.id = mr_team_id),
+          brief_assigned_to, medical_record_status,
           medical_record_link, claimant_link, assignment_status,
           task_assigned, rep_docs_complete, rep_docs_assigned_to,
           fee_agreement_complete, five_day_notice, rfc_status, phi_sheet_complete,
-          post_hrg_review, post_hrg_notes, post_hrg_deadline::date,
+          post_hrg_review,
+          -- A JSON string came from plain-text notes; give back the text. [HSLD-13-ST33]
+          CASE WHEN jsonb_typeof(post_hrg_notes) = 'string' THEN post_hrg_notes #>> '{}'
+               ELSE post_hrg_notes::text END,
+          post_hrg_deadline::date,
           claimant_location, representative_location,
           medical_expert, vocational_expert,
           status_date::date, entered_hearing_level_date::date, download_type,

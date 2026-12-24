@@ -385,8 +385,13 @@ async function recomputeOverallStatus(id: number) {
   else if (truthy === flags.length) status = "Complete";
   else status = "Incomplete";
 
+  // Statuses set from the hearing's decision (Withdrawn, Postponed,
+  // Favorable; see rep-docs-decision-sync.ts) override the checklist, so a
+  // tick must not clear them, same rule as the client. [HSLD-13-ST24]
   await db.query(
-    `UPDATE representative_docs SET overall_status = $1 WHERE id = $2`,
+    `UPDATE representative_docs SET overall_status = $1
+      WHERE id = $2
+        AND LOWER(COALESCE(overall_status, '')) NOT IN ('withdrawn', 'postponed', 'favorable')`,
     [status, id],
   );
 }

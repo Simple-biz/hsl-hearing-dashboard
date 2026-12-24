@@ -1059,7 +1059,8 @@ function ActionMenu({
 }: {
   hearing: HearingRow;
   userRole: UserRole;
-  onDelete: (id: number) => void;
+  /** Absent when the user lacks the bulk_delete right, so Delete isn't offered. [HSLD-13-ST27] */
+  onDelete?: (id: number) => void;
   onEdit: (h: HearingRow) => void;
 }) {
   // Record-level actions only — Edit/View, Activity Log, Delete. Rep
@@ -1135,7 +1136,7 @@ function ActionMenu({
                   📝 Activity Log
                 </button>
               )}
-              {isActionAdmin && (
+              {isActionAdmin && onDelete && (
                 <>
                   <div className="my-1 border-t" />
                   <button
@@ -1145,7 +1146,7 @@ function ActionMenu({
                           `Delete hearing #${hearing.id} (${hearing.claimant})?`,
                         )
                       )
-                        onDelete(hearing.id);
+                        onDelete?.(hearing.id);
                     })}
                     className="flex w-full items-center px-3 py-1.5 text-xs text-destructive hover:bg-muted/50"
                   >
@@ -2337,7 +2338,7 @@ const HearingTable = memo(function HearingTable({
   userRole: UserRole;
   fieldOverrides: Record<string, boolean>;
   onUpdate: (id: number, field: string, value: UpdateValue) => void;
-  onDelete: (id: number) => void;
+  onDelete?: (id: number) => void;
   sortKey: string;
   sortDir: "asc" | "desc";
   onSort: (key: string) => void;
@@ -3501,13 +3502,32 @@ export function DashboardClient({
   );
 
   const handleDelete = useCallback(async (hearingId: number) => {
-    setHearings((prev) => prev.filter((h) => h.id !== hearingId));
+    let removed: { row: HearingRow; index: number } | null = null;
+    setHearings((prev) => {
+      const index = prev.findIndex((h) => h.id === hearingId);
+      if (index >= 0) removed = { row: prev[index], index };
+      return prev.filter((h) => h.id !== hearingId);
+    });
     setTotalFiltered((p) => p - 1);
     startTransition(async () => {
       try {
         await deleteHearing(hearingId);
       } catch (e) {
+        // Put the row back and say so, as handleUpdate does. [HSLD-13-ST27]
         console.error("Delete failed:", e);
+        const back = removed as { row: HearingRow; index: number } | null;
+        // A refetch may already have brought the row back; don't add it twice.
+        if (back)
+          setHearings((prev) =>
+            prev.some((h) => h.id === back.row.id)
+              ? prev
+              : [...prev.slice(0, back.index), back.row, ...prev.slice(back.index)],
+          );
+        // shortcut: if a refetch landed mid-delete the total is 1 high until the next fetch.
+        setTotalFiltered((p) => p + 1);
+        if (updateToastTimer.current) clearTimeout(updateToastTimer.current);
+        setUpdateToast("⚠️ Delete failed. The hearing was put back.");
+        updateToastTimer.current = setTimeout(() => setUpdateToast(null), 5000);
       }
     });
   }, []);
@@ -4239,7 +4259,7 @@ export function DashboardClient({
             userRole={effectiveRole}
             fieldOverrides={fieldOverrides}
             onUpdate={handleUpdate}
-            onDelete={handleDelete}
+            onDelete={canBulkDelete ? handleDelete : undefined}
             sortKey={sortKey}
             sortDir={sortDir}
             onSort={handleSort}
@@ -4853,7 +4873,7 @@ export function DashboardClient({
               </form>
               <div className="flex items-center justify-between border-t bg-muted/50 px-5 py-3 shrink-0">
                 <div>
-                  {hasManageAccess && (
+                  {hasManageAccess && canBulkDelete && (
                     <Button
                       variant="destructive"
                       size="sm"

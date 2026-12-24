@@ -39,28 +39,7 @@ import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
 import { SQL_TODAY_NY } from "@/lib/timezone";
-
-// ─── Internal helper — writes to activity_log ────────────────────────────────
-// Column note: must be `description` (matches @/lib/activity-log and the
-// activity log modal's SELECT). An earlier version wrote to a non-existent
-// `details` column, which silently no-op'd the INSERT (caught by the
-// try/catch) — so medical-records mutations never reached the activity log.
-async function logActivity(
-  action: string,
-  description: string,
-): Promise<void> {
-  try {
-    const session = await getSession();
-    const userId = session?.user?.id;
-    if (!userId) return;
-    await db.query(
-      `INSERT INTO activity_log (user_id, action, description) VALUES ($1, $2, $3)`,
-      [userId, action, description],
-    );
-  } catch {
-    // Never let logging failures break the mutation
-  }
-}
+import { logActionAfterSave } from "@/lib/activity-log";
 
 // ─── Shared SQL fragment — excludes withdrawn/dismissed records ───────────────
 const WITHDRAWN_FILTER = `
@@ -752,7 +731,7 @@ export async function updateMrStatus(
     `UPDATE hearings SET medical_record_status = $1 WHERE id = $2`,
     [status, hearingId],
   );
-  await logActivity("mr_status_updated", `MR status updated to "${status}" for Hearing #${hearingId}`);
+  await logActionAfterSave("mr_status_updated", `MR status updated to "${status}" for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -766,7 +745,7 @@ export async function updateHearingDecisionStatus(
     `UPDATE hearings SET hearing_decision_status = $1 WHERE id = $2`,
     [status, hearingId],
   );
-  await logActivity("decision_status_updated", `Decision status updated to "${status}" for Hearing #${hearingId}`);
+  await logActionAfterSave("decision_status_updated", `Decision status updated to "${status}" for Hearing #${hearingId}`, hearingId);
 
   // If this is a withdrawal-type decision, push a notification for the MR bell
   const isWithdrawal = status.startsWith("Withdrawal") || status === "WD CLMT DECEASED" || status === "Dismissal";
@@ -792,9 +771,9 @@ export async function updateMrTeam(
     `UPDATE hearings SET mr_team_id = $1, mr_team_assigned_at = $2 WHERE id = $3`,
     [teamId, teamId ? new Date().toISOString() : null, hearingId],
   );
-  await logActivity("mr_team_assigned", teamId
+  await logActionAfterSave("mr_team_assigned", teamId
     ? `MR team #${teamId} assigned to hearing #${hearingId}`
-    : `MR team unassigned from hearing #${hearingId}`);
+    : `MR team unassigned from hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -808,7 +787,7 @@ export async function toggleTaskAssigned(
     `UPDATE hearings SET task_assigned = $1 WHERE id = $2`,
     [value, hearingId],
   );
-  await logActivity("task_assigned_updated", `Task assigned set to ${value} for Hearing #${hearingId}`);
+  await logActionAfterSave("task_assigned_updated", `Task assigned set to ${value} for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -823,9 +802,10 @@ export async function toggleCredited(
     [value, hearingId],
   );
   const label = value === null ? "unverified" : value ? "credited" : "not credited";
-  await logActivity(
+  await logActionAfterSave(
     "credited_updated",
     `Credited set to ${label} for Hearing #${hearingId}`,
+    hearingId,
   );
   return { success: true };
 }
@@ -845,7 +825,7 @@ export async function toggleFiveDayNotice(
       WHERE id = $2`,
     [value, hearingId],
   );
-  await logActivity("five_day_notice_updated", `5-Day Notice set to ${value} for Hearing #${hearingId}`);
+  await logActionAfterSave("five_day_notice_updated", `5-Day Notice set to ${value} for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -859,7 +839,7 @@ export async function updateMoa(
     `UPDATE hearings SET manner_of_appearance = $1 WHERE id = $2`,
     [manner, hearingId],
   );
-  await logActivity("moa_updated", `MOA updated to "${manner}" for Hearing #${hearingId}`);
+  await logActionAfterSave("moa_updated", `MOA updated to "${manner}" for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -873,7 +853,7 @@ export async function updateClientEngagement(
     `UPDATE hearings SET client_engagement = $1 WHERE id = $2`,
     [value, hearingId],
   );
-  await logActivity("client_engagement_updated", `Client engagement updated to "${value}" for Hearing #${hearingId}`);
+  await logActionAfterSave("client_engagement_updated", `Client engagement updated to "${value}" for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -887,7 +867,7 @@ export async function updateWorksheetLink(
     `UPDATE hearings SET medical_record_link = $1 WHERE id = $2`,
     [link, hearingId],
   );
-  await logActivity("mr_link_updated", `Worksheet link updated for Hearing #${hearingId}`);
+  await logActionAfterSave("mr_link_updated", `Worksheet link updated for Hearing #${hearingId}`, hearingId);
   return { success: true };
 }
 
@@ -914,7 +894,7 @@ export async function assignJeromeUrgent(): Promise<{
   `, [jeromeId]);
 
   const count = result.rows.length;
-  await logActivity("urgent_team_assigned", `${count} urgent hearing(s) assigned to Jerome's Team`);
+  await logActionAfterSave("urgent_team_assigned", `${count} urgent hearing(s) assigned to Jerome's Team`);
   return { success: true, message: `${count} hearing(s) assigned to Jerome's Team`, count };
 }
 

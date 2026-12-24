@@ -195,12 +195,19 @@ export const PAGE_ACTION_SCOPES: Record<string, readonly string[]> = {
     "mr_team_assigned",
     "task_assigned_updated",
     "five_day_notice_updated",
+    // Also written by the MR page ([HSLD-13-ST23]).
+    "decision_status_updated",
+    "credited_updated",
+    "moa_updated",
+    "client_engagement_updated",
+    "urgent_team_assigned",
   ],
   rfc: [
     "rfc_field_updated",
     "rfc_import",
     "rfc_entry_created",
     "rfc_entry_deleted",
+    "rfc_comment_added",
   ],
   patient_portal: [
     "portal_bulk_import",

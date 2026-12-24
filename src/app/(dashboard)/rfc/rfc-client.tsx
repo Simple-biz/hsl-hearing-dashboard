@@ -14,7 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
 
 import {
   getRfcEntries,
@@ -22,16 +22,15 @@ import {
   updateRfcEntry,
   updateRfcField,
   deleteRfcEntry,
-  getRfcActivityLog,
 } from "./action";
 import type {
   RfcPageData,
   RfcEntry,
   RfcFilters,
   RfcStats,
-  RfcActivityLogEntry,
 } from "./action";
-import { RfcCommentModal } from "@/components/modals";
+import { ActivityLogModal, RfcCommentModal } from "@/components/modals";
+import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 
 // ─── Filter constants ─────────────────────────────────────────────────────────
 // Static Month options (Jan–Dec). Shared by both filter bars in this file.
@@ -137,18 +136,7 @@ function exportRfcCsv(entries: RfcEntry[]) {
     e.approved_by_tl ? "Yes" : "No",
     flattenComments(e.comments),
   ]);
-  const csv = [headers, ...rows]
-    .map((r) =>
-      r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","),
-    )
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `rfc-export-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  exportToCsv(`rfc-export-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows]);
 }
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
@@ -481,124 +469,6 @@ function AddEditModal({
 
 // ─── Activity Log Modal ───────────────────────────────────────────────────────
 
-function RfcActivityLogModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const [entries, setEntries] = useState<RfcActivityLogEntry[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const totalPages = Math.max(1, Math.ceil(total / 50));
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    async function fetchLog() {
-      setLoading(true);
-      const r = await getRfcActivityLog(page);
-      if (cancelled) return;
-      setEntries(r.entries);
-      setTotal(r.total);
-      setLoading(false);
-    }
-    fetchLog();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, page]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full sm:max-w-2xl max-h-[90vh] sm:max-h-[80vh] flex flex-col rounded-t-xl sm:rounded-xl border bg-card shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b bg-muted/50 px-5 py-4 shrink-0">
-          <h2 className="text-sm font-semibold">📋 RFC Activity Log</h2>
-          <button onClick={onClose}>
-            <X className="h-5 w-5 text-muted-foreground hover:text-foreground" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 py-3">
-          {loading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : entries.length === 0 ? (
-            <p className="text-center text-sm text-muted-foreground py-12">
-              No activity entries found.
-            </p>
-          ) : (
-            <div className="space-y-1">
-              {entries.map((e) => (
-                <div
-                  key={e.id}
-                  className="flex items-start gap-3 rounded-md px-2 py-2 hover:bg-muted/30"
-                >
-                  <span className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase bg-blue-100 text-blue-700">
-                    {e.action.replace(/_/g, " ")}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs">{e.details}</p>
-                    <div className="flex items-center gap-2 mt-0.5 text-[10px] text-muted-foreground">
-                      <span>
-                        {new Date(e.created_at).toLocaleString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                      {e.user_name && (
-                        <span>
-                          by{" "}
-                          <span className="font-medium text-foreground">
-                            {e.user_name}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center justify-between border-t px-5 py-2.5 shrink-0">
-          <span className="text-xs text-muted-foreground">
-            Page {page} of {totalPages}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((p) => p - 1)}
-              className="h-7 w-7 flex items-center justify-center rounded border border-border disabled:opacity-40 hover:bg-muted"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <button
-              disabled={page >= totalPages || loading}
-              onClick={() => setPage((p) => p + 1)}
-              className="h-7 w-7 flex items-center justify-center rounded border border-border disabled:opacity-40 hover:bg-muted"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ─── RFC Row (inline editing) ─────────────────────────────────────────────────
 
 function RfcRow({
@@ -723,10 +593,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`hearing_date-${entry.id}-${entry.hearing_date ?? ""}`}
             type="date"
-            value={entry.hearing_date ?? ""}
+            defaultValue={entry.hearing_date ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) => onUpdate(entry.id, "hearing_date", e.target.value)}
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.hearing_date ?? ""))
+                onUpdate(entry.id, "hearing_date", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.hearing_date)}</span>
@@ -736,11 +612,17 @@ function RfcRow({
       {/* Client Name */}
       <div className="px-3 py-1.5">
         {p.canEdit ? (
+          // Uncontrolled: saves once on blur; the key remounts it when the
+          // saved value changes (refetch or revert). [HSLD-13-ST30]
           <input
+            key={`client-${entry.id}-${entry.client_name}`}
             type="text"
-            value={entry.client_name}
+            defaultValue={entry.client_name}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full"
-            onChange={(e) => onUpdate(entry.id, "client_name", e.target.value)}
+            onBlur={(e) => {
+              if (e.target.value !== entry.client_name)
+                onUpdate(entry.id, "client_name", e.target.value);
+            }}
           />
         ) : (
           <strong className="text-foreground">{entry.client_name}</strong>
@@ -785,12 +667,14 @@ function RfcRow({
       <div className="px-3 py-1.5">
         {p.canEdit ? (
           <input
+            key={`provider-${entry.id}-${entry.provider_name ?? ""}`}
             type="text"
-            value={entry.provider_name ?? ""}
+            defaultValue={entry.provider_name ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full"
-            onChange={(e) =>
-              onUpdate(entry.id, "provider_name", e.target.value)
-            }
+            onBlur={(e) => {
+              if (e.target.value !== (entry.provider_name ?? ""))
+                onUpdate(entry.id, "provider_name", e.target.value);
+            }}
           />
         ) : (
           <span className="text-foreground truncate">
@@ -803,10 +687,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`date_signed-${entry.id}-${entry.date_signed ?? ""}`}
             type="date"
-            value={entry.date_signed ?? ""}
+            defaultValue={entry.date_signed ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) => onUpdate(entry.id, "date_signed", e.target.value)}
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.date_signed ?? ""))
+                onUpdate(entry.id, "date_signed", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.date_signed)}</span>
@@ -878,12 +768,16 @@ function RfcRow({
       <div className="px-3 py-1.5 whitespace-nowrap">
         {p.canEdit ? (
           <input
+            key={`date_received-${entry.id}-${entry.date_received ?? ""}`}
             type="date"
-            value={entry.date_received ?? ""}
+            defaultValue={entry.date_received ?? ""}
             className="text-[10px] border border-border rounded px-1.5 py-0.5 bg-card text-foreground w-full max-w-28"
-            onChange={(e) =>
-              onUpdate(entry.id, "date_received", e.target.value)
-            }
+            // Save once on leaving the cell, not per keystroke (typing a year
+            // fired a save for each partial value). [HSLD-13-ST35]
+            onBlur={(e) => {
+              if (e.target.value !== (entry.date_received ?? ""))
+                onUpdate(entry.id, "date_received", e.target.value);
+            }}
           />
         ) : (
           <span>{fmtDate(entry.date_received)}</span>
@@ -1022,12 +916,14 @@ function RfcMobileCard({
         <div className="flex-1 min-w-0">
           {p.canEdit ? (
             <input
+              key={`client-${entry.id}-${entry.client_name}`}
               type="text"
-              value={entry.client_name}
+              defaultValue={entry.client_name}
               className="text-xs font-semibold border border-border rounded px-2 py-1 bg-card text-foreground w-full"
-              onChange={(e) =>
-                onUpdate(entry.id, "client_name", e.target.value)
-              }
+              onBlur={(e) => {
+                if (e.target.value !== entry.client_name)
+                  onUpdate(entry.id, "client_name", e.target.value);
+              }}
             />
           ) : (
             <span className="text-xs font-semibold text-foreground">
@@ -1666,8 +1562,10 @@ export function RfcClient(data: RfcPageData) {
     load(next);
   }
 
+  // Optimistic: show the change at once, then save; a refused save puts the
+  // row back and says so (the MR page's pattern). [HSLD-13-ST30]
   async function handleUpdate(id: number, field: string, value: unknown) {
-    await updateRfcField(id, field, value as string | number | boolean | null);
+    const before = entries.find((e) => e.id === id);
     setEntries((prev) =>
       prev.map((e) => {
         if (e.id !== id) return e;
@@ -1685,6 +1583,33 @@ export function RfcClient(data: RfcPageData) {
         return next;
       }),
     );
+    try {
+      const r = await updateRfcField(
+        id,
+        field,
+        value as string | number | boolean | null,
+      );
+      if (r && !r.success) throw new Error(r.message);
+    } catch (err) {
+      console.error(`[rfc] ${field} save failed, reverted`, err);
+      // Revert only this field, so another edit to the row that did save stays.
+      if (before)
+        setEntries((prev) =>
+          prev.map((e) =>
+            e.id !== id
+              ? e
+              : field === "mr_team_id"
+                ? {
+                    ...e,
+                    mr_team_id: before.mr_team_id,
+                    team_color: before.team_color,
+                    team_name: before.team_name,
+                  }
+                : { ...e, [field]: before[field as keyof typeof before] },
+          ),
+        );
+      alert("That change wasn't saved, so it was put back.");
+    }
   }
 
   async function handleDelete(id: number) {
@@ -1772,7 +1697,15 @@ export function RfcClient(data: RfcPageData) {
               )}
               {data.permissions.canExport && (
                 <button
-                  onClick={() => exportRfcCsv(entries)}
+                  // Every row matching the filters, not just this page. [HSLD-13-ST29]
+                  onClick={async () =>
+                    exportRfcCsv(
+                      await fetchAllPages(
+                        (page) => getRfcEntries({ ...filters, page, per_page: 500 }),
+                        (r) => r.entries,
+                      ),
+                    )
+                  }
                   className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
                 >
                   <Download size={12} />
@@ -2080,10 +2013,14 @@ export function RfcClient(data: RfcPageData) {
           onSaved={() => load(filters)}
         />
       )}
-      <RfcActivityLogModal
-        open={showActivity}
-        onClose={() => setShowActivity(false)}
-      />
+      {showActivity && (
+        // The shared log window, scoped to RFC actions. [HSLD-13-ST23]
+        <ActivityLogModal
+          title="📋 RFC Activity Log"
+          scopedActions={[...PAGE_ACTION_SCOPES.rfc]}
+          onClose={() => setShowActivity(false)}
+        />
+      )}
       <ViewDetailsModal
         open={showViewDetails}
         onClose={() => setShowViewDetails(false)}

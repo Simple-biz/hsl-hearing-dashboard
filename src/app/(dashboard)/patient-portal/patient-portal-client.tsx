@@ -28,7 +28,7 @@ import {
   History,
   BarChart3,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, exportToCsv } from "@/lib/utils";
 
 import {
   getPortalEntries,
@@ -130,16 +130,7 @@ function exportPortalCsv(entries: PortalEntry[]) {
     e.got_mr ? "Yes" : "No",
     e.approved_by_tl ? "Yes" : "No",
   ]);
-  const csv = [headers, ...rows]
-    .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
-    .join("\n");
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `patient-portal-${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  exportToCsv(`patient-portal-${new Date().toISOString().slice(0, 10)}.csv`, [headers, ...rows]);
 }
 
 // ─── Stat Card ────────────────────────────────────────────────────────────────
@@ -1919,7 +1910,11 @@ export function PatientPortalClient(data: PortalPageData) {
                 <span className="hidden sm:inline">Activity Log</span>
               </button>
               <button
-                onClick={() => exportPortalCsv(entries)}
+                // Every row matching the filters, not just this page. [HSLD-13-ST29]
+                onClick={async () => {
+                  const all = await getPortalEntries({ ...filters, page: 1, per_page: "all" });
+                  exportPortalCsv(all.entries);
+                }}
                 className="flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
               >
                 <Download size={12} />

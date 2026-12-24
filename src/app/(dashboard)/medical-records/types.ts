@@ -190,6 +190,39 @@ export interface Hearing {
   phd_mr_status: string | null;
 }
 
+/**
+ * One MR field edit applied to a row locally, before the server confirms.
+ * Shared by the MR page and the Details window so a team change also sets
+ * the team's id, name and colour the select reads. [HSLD-13-ST28]
+ */
+export function applyMrPatch(
+  row: Hearing,
+  field: string,
+  value: unknown,
+  teams: MrTeam[],
+): Hearing {
+  if (field === "mr_team") {
+    const teamId = value as number | null;
+    const team = teamId ? teams.find((t) => t.id === teamId) : null;
+    return {
+      ...row,
+      mr_team_id: teamId,
+      mr_team_name: team?.team_name ?? null,
+      mr_team_color: team?.team_color ?? null,
+      mr_team_type: team?.team_type ?? null,
+    };
+  }
+  if (field === "five_day_notice") {
+    // Mirror the server's NOW() stamp; the next refetch corrects it.
+    return {
+      ...row,
+      five_day_notice: value as boolean,
+      five_day_notice_at: value ? new Date().toISOString() : null,
+    };
+  }
+  return { ...row, [field]: value };
+}
+
 export interface MrStatusByTeam {
   team: string;
   color: string | null;
