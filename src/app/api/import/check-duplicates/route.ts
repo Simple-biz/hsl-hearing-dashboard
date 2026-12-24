@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, assignmentStatusFor } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, assignmentStatusFor, parseCommentLine } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -865,17 +865,13 @@ FROM hearings`,
             // Any stored shape, including older notes and plain text. [HSLD-03-PR19]
             const existingNotes = parseStoredNotes(dbNotesStr);
 
-            // Strip "[Author - Date] " or "[Author] " prefix from a comment line
-            const stripPrefix = (line: string): string =>
-              line.replace(/^\[.*?\]\s*/, "").trim();
-
-            // Split multi-reply comment into individual lines and strip prefixes
+            // Each reply on its own line, kept whole with its "[Author - Date]"
+            // prefix so Update can store who wrote it; compared on the text
+            // alone. [HSLD-13-ST62]
             const commentLines = commentText
               .split("\n")
               .map((l) => l.trim())
-              .filter(Boolean)
-              .map(stripPrefix)
-              .filter(Boolean);
+              .filter((l) => parseCommentLine(l).note);
 
             // Normalize text for comparison — strips mojibake, normalizes whitespace
             const normalizeNoteText = (text: string): string => {
@@ -904,7 +900,8 @@ FROM hearings`,
               existingNotes.map((n) => normalizeNoteText(n.note)),
             );
             const newLines = commentLines.filter(
-              (line) => !existingNoteTexts.has(normalizeNoteText(line)),
+              (line) =>
+                !existingNoteTexts.has(normalizeNoteText(parseCommentLine(line).note)),
             );
 
             if (newLines.length > 0) {

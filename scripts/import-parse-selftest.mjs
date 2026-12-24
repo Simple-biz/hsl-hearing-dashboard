@@ -82,4 +82,15 @@ const { kept, repeats } = lib.splitRepeats(recs);
 assert.deepEqual(kept.map((r) => r.row), [2, 3, 4003]);
 assert.deepEqual(repeats.map((r) => [r.row, r.reason]), [[4002, "Repeats row 2 of this file"]]);
 
+// Comment lines ([HSLD-13-ST62]): author and date kept; a hyphenated name stays whole
+assert.deepEqual(lib.parseCommentLine("[Jane Doe - 12/20/2026] Requested MER"), { user: "Jane Doe", date: "12/20/2026", note: "Requested MER" });
+assert.deepEqual(lib.parseCommentLine("[Ann Lee - Mar 5, 2026] Needs MR"), { user: "Ann Lee", date: "Mar 5, 2026", note: "Needs MR" });
+assert.deepEqual(lib.parseCommentLine("[Mary-Jo Smith - Mar 5, 2026] x"), { user: "Mary-Jo Smith", date: "Mar 5, 2026", note: "x" });
+assert.deepEqual(lib.parseCommentLine("[Cy] Plain"), { user: "Cy", date: null, note: "Plain" });
+assert.deepEqual(lib.parseCommentLine("  no prefix  "), { user: null, date: null, note: "no prefix" });
+assert.equal(lib.parseCommentLine("[Only Author]").note, "");
+assert.deepEqual(lib.parseCommentLine("[Mar 5, 2026] Requested MER"), { user: null, date: "Mar 5, 2026", note: "Requested MER" }); // no author
+assert.deepEqual(lib.parseCommentLine("[Jane Doe - Paralegal - Mar 5, 2026] x"), { user: "Jane Doe - Paralegal", date: "Mar 5, 2026", note: "x" });
+assert.deepEqual(lib.parseCommentLine("[URGENT] call"), { user: "URGENT", date: null, note: "call" });
+
 console.log("import-parse self-test passed");

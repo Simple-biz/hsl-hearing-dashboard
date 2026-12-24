@@ -175,3 +175,34 @@ export function splitRepeats<
   }
   return { kept, repeats };
 }
+
+/** [HSLD-13-ST62] One line of a cell comment as the comment parser writes it:
+ *  "[Author - Mon D, YYYY] text", "[Author] text", "[Mon D, YYYY] text" (no
+ *  author) or plain text. The date is whatever follows the last " - ", so an
+ *  author holding a dash or " - " stays whole; a bracket that is only a date
+ *  is a date, not an author ([HSLD-03-PR20]). */
+export function parseCommentLine(line: string): {
+  user: string | null;
+  date: string | null;
+  note: string;
+} {
+  const t = line.trim();
+  const m = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+  if (!m) return { user: null, date: null, note: t };
+  const inside = m[1].trim();
+  const note = (m[2] ?? "").trim();
+  const cut = inside.lastIndexOf(" - ");
+  if (cut > 0)
+    return { user: inside.slice(0, cut).trim(), date: inside.slice(cut + 3).trim() || null, note };
+  if (looksLikeDate(inside)) return { user: null, date: inside, note };
+  return { user: inside, date: null, note };
+}
+
+/** "Mar 5, 2026", "12/20/2026" or "2026-12-20" (the shapes comments carry). */
+function looksLikeDate(s: string): boolean {
+  return (
+    /^[A-Za-z]{3,9}\s+\d{1,2},\s+\d{4}$/.test(s) ||
+    /^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(s) ||
+    /^\d{4}-\d{2}-\d{2}/.test(s)
+  );
+}

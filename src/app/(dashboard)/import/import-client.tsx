@@ -1050,8 +1050,11 @@ export function ImportClient({ userRole }: { userRole: string }) {
           }),
         });
         const result = await res.json();
-        if (result.success) updated += result.updated;
-        else
+        if (result.success) {
+          updated += result.updated;
+          // Rows the route could not update. [HSLD-13-ST63]
+          if (Array.isArray(result.errors)) errors.push(...result.errors);
+        } else
           errors.push(`Batch ${Math.floor(i / BATCH) + 1}: ${result.message}`);
       } catch {
         errors.push(`Batch ${Math.floor(i / BATCH) + 1}: Network error`);
@@ -1063,7 +1066,13 @@ export function ImportClient({ userRole }: { userRole: string }) {
     }
 
     setImporting(false);
-    toast(`Updated ${updated} existing records`, "success");
+    if (errors.length > 0) {
+      console.error("Update errors:", errors);
+      toast(
+        `Updated ${updated} existing records; ${errors.length} failed: ${errors.slice(0, 3).join("; ")}${errors.length > 3 ? "; ..." : ""}`,
+        "error",
+      );
+    } else toast(`Updated ${updated} existing records`, "success");
     // Go back to step 3 to continue with new records import
     setStep(3);
   }, [checkResult, mapping, currentSheet, toast, preserveExisting]);
