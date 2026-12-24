@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
+import { parseStoredNotes } from "@/lib/post-hrg-notes";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -861,15 +862,8 @@ FROM hearings`,
             const dbNotesRaw = dbRec["post_hrg_notes"];
             const dbNotesStr = dbNotesRaw ? String(dbNotesRaw).trim() : "";
 
-            // Parse existing DB notes array
-            let existingNotes: { user: string; date: string; note: string }[] =
-              [];
-            try {
-              const parsed = JSON.parse(dbNotesStr);
-              if (Array.isArray(parsed)) existingNotes = parsed;
-            } catch {
-              // plain text or empty
-            }
+            // Any stored shape, including older notes and plain text. [HSLD-03-PR19]
+            const existingNotes = parseStoredNotes(dbNotesStr);
 
             // Strip "[Author - Date] " or "[Author] " prefix from a comment line
             const stripPrefix = (line: string): string =>

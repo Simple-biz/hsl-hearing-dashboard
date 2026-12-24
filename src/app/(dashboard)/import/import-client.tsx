@@ -15,6 +15,8 @@ import {
   isTooBig,
   utf8Bytes,
   splitRepeats,
+  commentsForRows,
+  commentBytesByRow,
 } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -645,9 +647,16 @@ export function ImportClient({ userRole }: { userRole: string }) {
         });
       }
 
-      // As few requests as fit Vercel's size limits ([HSLD-13-ST58]).
+      // As few requests as fit Vercel's size limits ([HSLD-13-ST58]). Each
+      // carries its rows' cell comments so notes changes show, as on
+      // Import-Compare ([HSLD-13-ST60]).
+      const comments = sheet.comments || {};
+      const commentBytes = commentBytesByRow(comments);
       const batches = planBatches(
-        sheet.rows.map((r, j) => utf8Bytes(r) + utf8Bytes(crossSheetLookups[j])),
+        sheet.rows.map(
+          (r, j) =>
+            utf8Bytes(r) + utf8Bytes(crossSheetLookups[j]) + (commentBytes[j] ?? 0),
+        ),
       );
       let checked = 0;
       const allNew: DuplicateResult[] = [];
@@ -674,6 +683,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
             headers: sheet.headers,
             rows: batchRows,
             crossSheetLookups: batchLookups,
+            comments: commentsForRows(comments, i, end),
             rowOffset: i, // server uses this to compute correct row numbers
           }),
         });
@@ -1010,7 +1020,17 @@ export function ImportClient({ userRole }: { userRole: string }) {
 
     const records = checkResult.duplicateRecords
       .filter((r) => r.has_changes)
-      .map((r) => ({ ...r, data: currentSheet!.rows[r.rowIndex] }));
+      // The route reads only the new side of each diff; the old side can be a
+      // hearing's whole notes history. [HSLD-03-PR19]
+      .map((r) => ({
+        ...r,
+        data: currentSheet!.rows[r.rowIndex],
+        field_diffs: r.field_diffs
+          ? Object.fromEntries(
+              Object.entries(r.field_diffs).map(([k, d]) => [k, { old: "", new: d.new }]),
+            )
+          : undefined,
+      }));
     const BATCH = 250;
     let updated = 0;
     const errors: string[] = [];
@@ -1026,7 +1046,6 @@ export function ImportClient({ userRole }: { userRole: string }) {
             mapping,
             headers: currentSheet!.headers,
             hyperlinks: currentSheet!.hyperlinks || {},
-            comments: currentSheet!.comments || {},
             preserveExisting,
           }),
         });

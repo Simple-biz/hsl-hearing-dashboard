@@ -5,7 +5,8 @@ import { authOptions } from "@/lib/auth";
 import { canSeeCsvCompare, type UserRole } from "@/lib/roles";
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
-import { convertToEST } from "@/lib/timezone";
+import { convertToEST, todayInNewYork } from "@/lib/timezone";
+import { parseStoredNotes } from "@/lib/post-hrg-notes";
 import { syncRepDocsStatusForHearing } from "@/lib/rep-docs-decision-sync";
 
 
@@ -142,6 +143,63 @@ function parseFieldValue(
   return String(value).trim();
 }
 
+// [HSLD-13-ST61] Appends a sheet comment's new lines to a hearing's
+// post_hrg_notes (skipping lines already there) and saves them. Used by the
+// compare and the Import-page paths. Reads with the shared parser, so older
+// note shapes and plain text are kept ([HSLD-03-PR19]), and writes only if the
+// notes are unchanged since the read, so a note added meanwhile is not lost.
+// Returns true when a note was added.
+async function appendImportNotes(hearingId: number, text: string): Promise<boolean> {
+  // Same normalization as check-duplicates to handle encoding mismatches
+  const normalizeNote = (text: string): string =>
+    text
+      .replace(/\u00A0/g, " ")
+      .replace(/\u00C2\u00A0/g, " ")
+      .replace(/\u00C2/g, "")
+      .replace(/Â/g, "")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/[\u{1F000}-\u{1FFFF}]/gu, "")
+      .replace(/[\uD800-\uDFFF]/g, "")
+      .replace(/ð[\x80-\xBF]{3}/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+
+  const newLines = text
+    .split("\n")
+    .map((l: string) => l.trim())
+    .filter(Boolean);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { rows } = await db.query(
+      "SELECT post_hrg_notes FROM hearings WHERE id = $1",
+      [hearingId],
+    );
+    const raw: string | null = rows[0]?.post_hrg_notes ?? null;
+    const notes = parseStoredNotes(raw);
+    const seen = new Set(notes.map((n) => normalizeNote(n.note)));
+    const start = notes.length;
+    for (const line of newLines) {
+      if (seen.has(normalizeNote(line))) continue;
+      notes.push({ user: "Import", date: todayInNewYork(), note: line });
+      seen.add(normalizeNote(line));
+    }
+    if (notes.length === start) return false;
+    const { rowCount } = await db.query(
+      "UPDATE hearings SET post_hrg_notes = $1 WHERE id = $2 AND post_hrg_notes IS NOT DISTINCT FROM $3",
+      [JSON.stringify(notes), hearingId, raw],
+    );
+    if (rowCount) return true;
+  }
+  throw new Error("Notes changed while saving; run Update again");
+}
+
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user)
@@ -238,6 +296,7 @@ export async function POST(req: NextRequest) {
     try {
       if (isCompareMode) {
         // ── Compare-and-update mode ──
+        let notesAdded = false;
         // Use field_diffs to get new values, only for selectedFields
         const fieldDiffs = record.field_diffs as
           | Record<string, { old: string; new: string }>
@@ -294,67 +353,8 @@ export async function POST(req: NextRequest) {
           if (field === "post_hrg_notes") {
             if (!diff.new || !diff.new.trim()) continue;
 
-            const { rows: noteRows } = await db.query(
-              "SELECT post_hrg_notes FROM hearings WHERE id = $1",
-              [record.existing_id],
-            );
-            const rawExisting = noteRows[0]?.post_hrg_notes || "";
-
-            let existingArr: { user: string; date: string; note: string }[] =
-              [];
-            try {
-              const parsed = JSON.parse(rawExisting);
-              if (Array.isArray(parsed)) existingArr = parsed;
-            } catch {
-              if (rawExisting.trim()) {
-                existingArr = [
-                  { user: "System", date: "", note: rawExisting.trim() },
-                ];
-              }
-            }
-
-            // Same normalization as check-duplicates to handle encoding mismatches
-            const normalizeNote = (text: string): string =>
-              text
-                .replace(/\u00A0/g, " ")
-                .replace(/\u00C2\u00A0/g, " ")
-                .replace(/\u00C2/g, "")
-                .replace(/Â/g, "")
-                .replace(/[\u200B-\u200D\uFEFF]/g, "")
-                .replace(/[\u{1F000}-\u{1FFFF}]/gu, "")
-                .replace(/[\uD800-\uDFFF]/g, "")
-                .replace(/ð[\x80-\xBF]{3}/g, "")
-                .replace(/&amp;/g, "&")
-                .replace(/&lt;/g, "<")
-                .replace(/&gt;/g, ">")
-                .replace(/&nbsp;/g, " ")
-                .replace(/&#39;/g, "'")
-                .replace(/&quot;/g, '"')
-                .replace(/\s+/g, " ")
-                .trim()
-                .toLowerCase();
-
-            const existingNoteTexts = new Set(
-              existingArr.map((n) => normalizeNote(n.note)),
-            );
-
-            const newLines = diff.new
-              .split("\n")
-              .map((l: string) => l.trim())
-              .filter(Boolean);
-
-            for (const line of newLines) {
-              if (!existingNoteTexts.has(normalizeNote(line))) {
-                existingArr.push({
-                  user: "Import",
-                  date: new Date().toISOString().split("T")[0],
-                  note: line,
-                });
-                existingNoteTexts.add(normalizeNote(line));
-              }
-            }
-
-            updates["post_hrg_notes"] = JSON.stringify(existingArr);
+            if (await appendImportNotes(record.existing_id, diff.new))
+              notesAdded = true;
             continue;
           }
 
@@ -366,7 +366,10 @@ export async function POST(req: NextRequest) {
 
         await withConvertedTime(updates, record.existing_id);
         const keys = Object.keys(updates);
-        if (keys.length === 0) continue;
+        if (keys.length === 0) {
+          if (notesAdded) updated++;
+          continue;
+        }
 
         const setClauses = keys.map((k, i) => `${k} = $${i + 1}`);
         const values = keys.map((k) => updates[k]);
@@ -402,6 +405,13 @@ export async function POST(req: NextRequest) {
 
         const row = record.data as string[];
         const updates: Record<string, unknown> = {};
+        // A row whose only change is a new cell comment gets the note and
+        // nothing else; its other columns are not rewritten. [HSLD-13-ST61]
+        const notesText: string | undefined = record.field_diffs?.post_hrg_notes?.new;
+        const notesOnly =
+          Array.isArray(record.changed_fields) &&
+          record.changed_fields.length === 1 &&
+          record.changed_fields[0] === "post_hrg_notes";
 
         for (const [dbField, colIdx] of Object.entries(mapping) as [
           string,
@@ -440,6 +450,12 @@ export async function POST(req: NextRequest) {
         if (record.statusDate)
           updates.status_date = parseDate(record.statusDate);
 
+        if (notesOnly) for (const k of Object.keys(updates)) delete updates[k];
+        // Appended, never overwritten, so preserveExisting does not apply.
+        const notesAdded = notesText?.trim()
+          ? await appendImportNotes(record.existing_id, notesText)
+          : false;
+
         const keys = Object.keys(updates).filter((k) => {
           if (updates[k] === null || updates[k] === undefined) return false;
           if (preserveExisting && existingRecord && PROTECTED_FIELDS.has(k)) {
@@ -454,7 +470,10 @@ export async function POST(req: NextRequest) {
           }
           return true;
         });
-        if (keys.length === 0) continue;
+        if (keys.length === 0) {
+          if (notesAdded) updated++;
+          continue;
+        }
         const kept: Record<string, unknown> = Object.fromEntries(
           keys.map((k) => [k, updates[k]]),
         );
