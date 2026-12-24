@@ -17,7 +17,8 @@ export interface ThreadEntry {
 export function joinThreads(entries: ThreadEntry[]): Record<string, string> {
   const byRef: Record<string, string[]> = {};
   for (const e of entries) {
-    const text = e.text.trim();
+    // One line per reply, so a multi-line reply stays one note. [HSLD-13-ST64]
+    const text = e.text.replace(/\s*\r?\n\s*/g, " ").trim();
     if (!e.ref || !text) continue;
     let datePart = "";
     if (e.dT)

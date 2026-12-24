@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor, parseCommentLine } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor, parseCommentLine, commentDateIso } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
             if (note)
               noteEntries.push({
                 user: user ?? "Imported",
-                date: date || new Date().toISOString(),
+                date: date ? commentDateIso(date) : new Date().toISOString(),
                 note,
               });
           }
