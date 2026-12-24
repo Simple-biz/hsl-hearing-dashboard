@@ -317,7 +317,6 @@ export function resolveRoleDefault(
             "mr_agent",
           ].includes(role);
         case "assign_team":
-          // Mirror of canAssignTeam in deriveRfcPermissions (types.ts).
           return [
             "system_admin",
             "admin",
@@ -329,8 +328,6 @@ export function resolveRoleDefault(
           return false;
       }
     case "patient_portal":
-      // Mirrors derivePortalPermissions in patient-portal/types.ts so the
-      // role default is identical to today's behavior.
       switch (fieldKey) {
         case "create_entry":
         case "edit_entry":
