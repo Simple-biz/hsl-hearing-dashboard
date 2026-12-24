@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
-import { todayInNewYork, sqlDateNY } from "@/lib/timezone";
+import { todayInNewYork, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -886,9 +886,12 @@ export async function updatePostHrgDevField(
 
   // Append to the per-row deadline history trail (mirrors the hearing-level
   // post_hrg_deadline_history). Only on an actual change to a non-null date.
+  // The driver returns DATE as a JS Date; compare as YYYY-MM-DD [HSLD-13-ST55].
+  const oldDeadline =
+    oldValue instanceof Date ? ymdLocal(oldValue) : String(oldValue ?? "").slice(0, 10);
   if (
     field === "deadline" &&
-    (oldValue ?? null) !== (value ?? null) &&
+    oldDeadline !== String(value ?? "") &&
     value
   ) {
     // Best-effort: the primary deadline UPDATE above is already committed, so
