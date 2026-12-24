@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
-import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
+import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
 export interface HearingRow {
   id: number;
@@ -833,7 +833,11 @@ export async function updateHearing(
   // Also append a row to post_hrg_deadline_history for the full audit trail
   // (the `_prev` / `_changed_by` columns above only retain the immediately
   // previous value).
-  if (field === "post_hrg_deadline" && oldValue !== value) {
+  // The driver returns a DATE as a Date object, which never equals the
+  // incoming "YYYY-MM-DD", so compare the date text. [HSLD-13-ST51]
+  const oldDeadline =
+    oldValue instanceof Date ? ymdLocal(oldValue) : String(oldValue ?? "").slice(0, 10);
+  if (field === "post_hrg_deadline" && oldDeadline !== String(value ?? "")) {
     let changedBy = "Unknown";
     try {
       const { requireAuth } = await import("@/lib/session");
