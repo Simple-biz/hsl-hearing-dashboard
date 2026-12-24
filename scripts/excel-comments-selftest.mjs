@@ -38,4 +38,12 @@ assert.equal(merged.A1, "[Cy] Plain note");
 assert.equal(merged.C9, "[Ann Lee] Only author");
 assert.deepEqual(sheetComments(ws), legacyCellNotes(ws));
 
+// A reply written over several lines stays one line ([HSLD-13-ST64])
+assert.equal(joinThreads([{ ref: "E5", author: "Jane", dT: "", text: "Requested MER\nFollow up  \r\n Friday" }]).E5, "[Jane] Requested MER Follow up Friday");
+
+// [HSLD-03-PR21] a multi-line old-style note is one line; a bad time adds no date
+const NL = String.fromCharCode(10);
+assert.equal(legacyCellNotes({ F1: { c: [{ a: "Ann", t: "Sent EM" + NL + "waiting on reply" }] } }).F1, "[Ann] Sent EM waiting on reply");
+assert.equal(joinThreads([{ ref: "G1", author: "Jane", dT: "not a time", text: "x" }]).G1, "[Jane] x");
+
 console.log("excel-comments self-test passed");

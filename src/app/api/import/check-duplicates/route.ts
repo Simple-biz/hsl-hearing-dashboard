@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, assignmentStatusFor, parseCommentLine } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, assignmentStatusFor, parseCommentLine, noteAlreadyStored } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -899,9 +899,12 @@ FROM hearings`,
             const existingNoteTexts = new Set(
               existingNotes.map((n) => normalizeNoteText(n.note)),
             );
+            const storedTexts = existingNotes.map((n) => normalizeNoteText(n.note));
             const newLines = commentLines.filter(
-              (line) =>
-                !existingNoteTexts.has(normalizeNoteText(parseCommentLine(line).note)),
+              (line) => {
+                const t = normalizeNoteText(parseCommentLine(line).note);
+                return !existingNoteTexts.has(t) && !noteAlreadyStored(storedTexts, t);
+              },
             );
 
             if (newLines.length > 0) {

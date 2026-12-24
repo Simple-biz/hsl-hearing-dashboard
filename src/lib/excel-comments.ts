@@ -17,19 +17,18 @@ export interface ThreadEntry {
 export function joinThreads(entries: ThreadEntry[]): Record<string, string> {
   const byRef: Record<string, string[]> = {};
   for (const e of entries) {
-    const text = e.text.trim();
+    // One line per reply, so a multi-line reply stays one note. [HSLD-13-ST64]
+    const text = e.text.replace(/\s*\r?\n\s*/g, " ").trim();
     if (!e.ref || !text) continue;
     let datePart = "";
-    if (e.dT)
-      try {
-        datePart = new Date(e.dT).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        });
-      } catch {
-        /* keep without a date */
-      }
+    const when = e.dT ? new Date(e.dT) : null;
+    // A malformed time would print "Invalid Date". [HSLD-03-PR21]
+    if (when && !isNaN(when.getTime()))
+      datePart = when.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
     const prefix =
       e.author && datePart
         ? `[${e.author} - ${datePart}] `
@@ -56,7 +55,8 @@ export function legacyCellNotes(
     if (!Array.isArray(c) || c.length === 0) continue;
     const parts = c
       .map((n) => {
-        const text = (n.t || "").trim();
+        // One line per note, as threaded replies. [HSLD-03-PR21]
+        const text = (n.t || "").replace(/\s*\r?\n\s*/g, " ").trim();
         if (!text) return "";
         return n.a ? `[${n.a}] ${text}` : text;
       })

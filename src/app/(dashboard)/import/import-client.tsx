@@ -384,6 +384,8 @@ export function ImportClient({ userRole }: { userRole: string }) {
 
   // Step 5: Results
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  // Rows the last Update could not save, shown until the next check. [HSLD-13-ST64]
+  const [updateErrors, setUpdateErrors] = useState<string[]>([]);
 
   // ── Helpers ──
 
@@ -596,6 +598,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
     }
     setStep(3);
     setChecking(true);
+    setUpdateErrors([]);
     setCheckResult(null);
     setCheckProgress(0);
     setDupTab("new");
@@ -1066,6 +1069,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
     }
 
     setImporting(false);
+    setUpdateErrors(errors);
     if (errors.length > 0) {
       console.error("Update errors:", errors);
       toast(
@@ -1199,6 +1203,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
     setLookupTable(new Map());
     setCheckResult(null);
     setImportResult(null);
+    setUpdateErrors([]);
     setImportProgress(0);
     setUpdateDuplicates(false);
     setPreserveExisting(true);
@@ -1719,6 +1724,21 @@ export function ImportClient({ userRole }: { userRole: string }) {
             <h2 className="text-lg font-semibold mb-1">
               🔍 Check for Duplicates
             </h2>
+
+            {updateErrors.length > 0 && (
+              <div className="mb-4">
+                <h4 className="font-medium text-sm mb-2">
+                  ⚠️ {updateErrors.length} row(s) were not updated:
+                </h4>
+                <ul className="space-y-1 max-h-40 overflow-auto rounded-lg bg-red-50 dark:bg-red-950/20 p-3">
+                  {updateErrors.map((e, i) => (
+                    <li key={i} className="text-xs text-red-700 dark:text-red-400">
+                      • {e}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {checking && (
               <div className="flex flex-col items-center gap-3 py-12">

@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, parseBool, parseCommentLine } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, parseBool, parseCommentLine, commentDateIso, noteAlreadyStored } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -183,14 +183,20 @@ async function appendImportNotes(hearingId: number, text: string): Promise<boole
     const raw: string | null = rows[0]?.post_hrg_notes ?? null;
     const notes = parseStoredNotes(raw);
     const seen = new Set(notes.map((n) => normalizeNote(n.note)));
+    const stored = notes.map((n) => normalizeNote(n.note));
     const start = notes.length;
     for (const line of newLines) {
       // Keep the comment's own author and date. [HSLD-13-ST62] With none, the
       // run's full time: a date-only value reads as the day before in the
       // note viewers. [HSLD-03-PR20]
       const { user, date, note } = parseCommentLine(line);
-      if (!note || seen.has(normalizeNote(note))) continue;
-      notes.push({ user: user ?? "Import", date: date ?? new Date().toISOString(), note });
+      if (!note || seen.has(normalizeNote(note)) || noteAlreadyStored(stored, normalizeNote(note)))
+        continue;
+      notes.push({
+        user: user ?? "Import",
+        date: date ? commentDateIso(date) : new Date().toISOString(),
+        note,
+      });
       seen.add(normalizeNote(note));
     }
     if (notes.length === start) return false;
