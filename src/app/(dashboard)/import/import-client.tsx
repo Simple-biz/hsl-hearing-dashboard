@@ -15,6 +15,8 @@ import {
   isTooBig,
   utf8Bytes,
   splitRepeats,
+  commentsForRows,
+  commentBytesByRow,
 } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
@@ -645,9 +647,16 @@ export function ImportClient({ userRole }: { userRole: string }) {
         });
       }
 
-      // As few requests as fit Vercel's size limits ([HSLD-13-ST58]).
+      // As few requests as fit Vercel's size limits ([HSLD-13-ST58]). Each
+      // carries its rows' cell comments so notes changes show, as on
+      // Import-Compare ([HSLD-13-ST60]).
+      const comments = sheet.comments || {};
+      const commentBytes = commentBytesByRow(comments);
       const batches = planBatches(
-        sheet.rows.map((r, j) => utf8Bytes(r) + utf8Bytes(crossSheetLookups[j])),
+        sheet.rows.map(
+          (r, j) =>
+            utf8Bytes(r) + utf8Bytes(crossSheetLookups[j]) + (commentBytes[j] ?? 0),
+        ),
       );
       let checked = 0;
       const allNew: DuplicateResult[] = [];
@@ -674,6 +683,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
             headers: sheet.headers,
             rows: batchRows,
             crossSheetLookups: batchLookups,
+            comments: commentsForRows(comments, i, end),
             rowOffset: i, // server uses this to compute correct row numbers
           }),
         });
