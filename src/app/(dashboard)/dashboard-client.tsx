@@ -3818,7 +3818,13 @@ export function DashboardClient({
   const handleBulkUnassign = useCallback(async () => {
     if (!confirm(`Unassign ${selectedIdsRef.current.size} hearings?`)) return;
     const ids = Array.from(selectedIdsRef.current);
-    await bulkUnassignHearings(ids); // one statement, logged per hearing [HSLD-13-ST48]
+    try {
+      await bulkUnassignHearings(ids); // one statement, logged per hearing [HSLD-13-ST48]
+    } catch (e) {
+      console.error("Unassign failed:", e); // e.g. access refused [HSLD-13-ST57]
+      alert("Unassign failed");
+      return;
+    }
     clearSelection();
     fetchPage(filters, page, pageSize, sortKey, sortDir);
   }, [filters, page, pageSize, sortKey, sortDir, fetchPage, clearSelection]);
