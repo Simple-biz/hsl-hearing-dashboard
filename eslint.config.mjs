@@ -13,6 +13,15 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-syntax": [
         "error",
+        // [HSLD-13-ST40] Edit inputs save on blur, not on every keystroke
+        // (fixed twice: ST30, ST35; CLAUDE.md's uncontrolled-input rule).
+        // update{Pending,Filter,Form,Local,State} only set local state.
+        {
+          selector:
+            "JSXOpeningElement[name.name='input']:not(:has(JSXAttribute[name.name='type'][value.value=/^(checkbox|radio)$/])) > JSXAttribute[name.name='onChange'] CallExpression[callee.name=/^(onUpdate|handleUpdate|update(?!Pending|Filter|Form|Local|State)[A-Z]\\w*)$/]",
+          message:
+            "Don't save on every keystroke. Use defaultValue (keyed on the saved value) and save in onBlur when the value changed, as rfc-client.tsx does.",
+        },
         ...[
           ["CURRENT_DATE", /CURRENT_DATE/],
           ["DATE(<column>_at)", /DATE\(\s*[\w.]*_at\s*\)/],
