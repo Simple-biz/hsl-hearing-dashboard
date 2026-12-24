@@ -2523,18 +2523,20 @@ export async function archiveHearings(
             client_engagement, poc, poc_synced_at,
             -- The child rows the DELETE below cascades away (and the Post-HRG
             -- Dev records it detaches), kept so unarchive can put them back.
-            -- [HSLD-13-ST32]
+            -- Each list is [] when empty, never null. [HSLD-13-ST32]
+            -- shortcut: casewell_check_items also cascades but is left to the
+            -- POC sync to recreate; add it here if that ever changes.
             jsonb_build_object(
               'representative_docs',
-                (SELECT jsonb_agg(to_jsonb(c)) FROM representative_docs c WHERE c.hearing_id = hearings.id),
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM representative_docs c WHERE c.hearing_id = hearings.id),
               'rescheduled_history',
-                (SELECT jsonb_agg(to_jsonb(c)) FROM rescheduled_history c WHERE c.hearing_id = hearings.id),
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM rescheduled_history c WHERE c.hearing_id = hearings.id),
               'post_hrg_deadline_history',
-                (SELECT jsonb_agg(to_jsonb(c)) FROM post_hrg_deadline_history c WHERE c.hearing_id = hearings.id),
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM post_hrg_deadline_history c WHERE c.hearing_id = hearings.id),
               'hearing_reminders',
-                (SELECT jsonb_agg(to_jsonb(c)) FROM hearing_reminders c WHERE c.hearing_id = hearings.id),
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM hearing_reminders c WHERE c.hearing_id = hearings.id),
               'post_hrg_development_ids',
-                (SELECT jsonb_agg(c.id) FROM post_hrg_development c WHERE c.hearing_id = hearings.id)
+                (SELECT COALESCE(jsonb_agg(c.id), '[]'::jsonb) FROM post_hrg_development c WHERE c.hearing_id = hearings.id)
             ),
             $2
           FROM hearings WHERE id = $1
@@ -2685,7 +2687,10 @@ export async function unarchiveHearing(archiveId: number) {
       ),
       -- [HSLD-13-ST32] Put back the child rows archived with the hearing, in
       -- the same statement. Rows archived before the snapshot have none.
-      lr AS (SELECT linked_records AS v FROM archived_hearings WHERE id = $1),
+      -- jsonb_strip_nulls drops any list saved as JSON null. A child table
+      -- that later gains a NOT NULL column needs a default here too, since
+      -- older snapshots lack the key.
+      lr AS (SELECT jsonb_strip_nulls(linked_records) AS v FROM archived_hearings WHERE id = $1),
       rd AS (
         INSERT INTO representative_docs
         SELECT r.* FROM jsonb_populate_recordset(NULL::representative_docs, (
