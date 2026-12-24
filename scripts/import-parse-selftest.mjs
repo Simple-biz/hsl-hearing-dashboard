@@ -88,6 +88,9 @@ assert.deepEqual(lib.parseCommentLine("[Ann Lee - Mar 5, 2026] Needs MR"), { use
 assert.deepEqual(lib.parseCommentLine("[Mary-Jo Smith - Mar 5, 2026] x"), { user: "Mary-Jo Smith", date: "Mar 5, 2026", note: "x" });
 assert.deepEqual(lib.parseCommentLine("[Cy] Plain"), { user: "Cy", date: null, note: "Plain" });
 assert.deepEqual(lib.parseCommentLine("  no prefix  "), { user: null, date: null, note: "no prefix" });
-assert.equal(lib.parseCommentLine("[Only Author]").note, "");
+assert.equal(lib.parseCommentLine("[Only Author]").note, "");
+assert.deepEqual(lib.parseCommentLine("[Mar 5, 2026] Requested MER"), { user: null, date: "Mar 5, 2026", note: "Requested MER" }); // no author
+assert.deepEqual(lib.parseCommentLine("[Jane Doe - Paralegal - Mar 5, 2026] x"), { user: "Jane Doe - Paralegal", date: "Mar 5, 2026", note: "x" });
+assert.deepEqual(lib.parseCommentLine("[URGENT] call"), { user: "URGENT", date: null, note: "call" });
 
 console.log("import-parse self-test passed");

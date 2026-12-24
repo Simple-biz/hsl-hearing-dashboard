@@ -855,6 +855,8 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
         const result = await res.json();
         if (result.success) {
           updated += result.updated;
+          // Rows the route could not update. [HSLD-03-PR20]
+          if (Array.isArray(result.errors)) errors.push(...result.errors);
         } else {
           errors.push(`Batch ${Math.floor(i / BATCH) + 1}: ${result.message}`);
         }
