@@ -8,6 +8,7 @@ import { DashboardNav } from "@/components/layout/dashboard-nav";
 import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
+import { checkBatchSize } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -755,8 +756,8 @@ export function ImportClient({ userRole }: { userRole: string }) {
         });
       }
 
-      // Batch rows — 500 per request to avoid payload/timeout issues
-      const BATCH_SIZE = 2000;
+      // As few requests as fit Vercel's size limit ([HSLD-13-ST50]).
+      const BATCH_SIZE = checkBatchSize(sheet.rows);
       const allNew: DuplicateResult[] = [];
       const allDup: DuplicateResult[] = [];
       const allSkip: DuplicateResult[] = [];

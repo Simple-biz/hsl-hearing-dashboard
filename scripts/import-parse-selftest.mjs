@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 const lib = await import(pathToFileURL(path.resolve("src/lib/import-parse.ts")).href);
-const { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor } = lib;
+const { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor, checkBatchSize } = lib;
 
 // SSN: real digits; only a digits-only cell gets its lost leading zeros back
 assert.equal(formatSSN("1234"), "1234");
@@ -39,5 +39,13 @@ for (const v of ["0", "no", "", "n", "false"]) assert.equal(parseBool(v), false,
 for (const v of ["Withdrawal", "withdrawn", "WD", "WD - No Contact", "Withdrawal - SGA"]) assert.equal(assignmentStatusFor(v), "withdrawal", v);
 for (const v of ["WD - Never Assigned", "never assigned", "wd_never_assigned"]) assert.equal(assignmentStatusFor(v), "wd_never_assigned", v);
 for (const v of ["Jane Smith", "", "WDX"]) assert.equal(assignmentStatusFor(v), null, v);
+
+// Check batch size ([HSLD-13-ST50]): fits the byte budget, never 0, capped at 8,000
+const wide = Array.from({ length: 6000 }, () => Array(25).fill("x".repeat(30)));
+const n = checkBatchSize(wide);
+assert.ok(JSON.stringify(wide.slice(0, n)).length <= 3_000_000 && n < 6000, String(n));
+assert.equal(checkBatchSize([["a", "b"]]), 8000);
+assert.equal(checkBatchSize([]), 1);
+assert.equal(checkBatchSize(wide, -5), 1);
 
 console.log("import-parse self-test passed");
