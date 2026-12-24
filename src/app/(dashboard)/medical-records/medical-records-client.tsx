@@ -16,13 +16,6 @@ import { DashboardNav } from "@/components/layout/dashboard-nav";
 import { Input } from "@/components/ui/input";
 import { ClaimantCopyButton } from "@/components/ui/claimant-copy-button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   RefreshCw,
   Download,
   Loader2,
@@ -1815,7 +1808,11 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
   const [detailPanel, setDetailPanel] = useState<Hearing | null>(null);
 
   // ── Data loading ──────────────────────────────────────────────────────────
+  // [HSLD-13-ST47] Search waits 300 ms after typing stops. Any load cancels a
+  // pending search load, since `filters` already holds the typed text.
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadHearings = useCallback((f: HearingFilters) => {
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     startTransition(async () => {
       const res = await getHearingsPaginated(f);
       setHearings(res.hearings);
@@ -1850,6 +1847,13 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
     const next = { ...filters, ...patch, page: 1 };
     setFilters(next);
     loadHearings(next);
+  }
+
+  function applySearch(search: string) {
+    const next = { ...filters, search, page: 1 };
+    setFilters(next);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = setTimeout(() => loadHearings(next), 300);
   }
 
   function goPage(p: number) {
@@ -2203,115 +2207,87 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
               <Input
                 placeholder="Search claimant…"
                 value={filters.search ?? ""}
-                onChange={(e) => applyFilter({ search: e.target.value })}
+                onChange={(e) => applySearch(e.target.value)}
                 className="h-9 pl-8 text-xs"
               />
             </div>
 
-            {/* Sort order */}
-            <Select
+            {/* Sort order. Native selects, per CLAUDE.md [HSLD-13-ST47] */}
+            <select
               value={filters.sort_order ?? "asc"}
-              onValueChange={(v) =>
-                applyFilter({ sort_order: v as "asc" | "desc" })
+              onChange={(e) =>
+                applyFilter({ sort_order: e.target.value as "asc" | "desc" })
               }
+              className="h-9 w-auto min-w-32 rounded-md border border-border bg-card px-2 text-xs text-foreground cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-auto min-w-32 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="asc">📅 Date Asc</SelectItem>
-                <SelectItem value="desc">📅 Date Desc</SelectItem>
-              </SelectContent>
-            </Select>
+              <option value="asc">📅 Date Asc</option>
+              <option value="desc">📅 Date Desc</option>
+            </select>
 
             {/* Month */}
-            <Select
-              value={filters.month_filter || "__all__"}
-              onValueChange={(v) =>
-                applyFilter({ month_filter: v === "__all__" ? "" : v })
-              }
+            <select
+              value={filters.month_filter ?? ""}
+              onChange={(e) => applyFilter({ month_filter: e.target.value })}
+              className="h-9 w-auto min-w-36 rounded-md border border-border bg-card px-2 text-xs text-foreground cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-auto min-w-36 text-xs">
-                <SelectValue placeholder="All Months" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Months</SelectItem>
-                {data.availableMonths.map((m) => (
-                  <SelectItem key={m.month_value} value={m.month_value}>
-                    {m.month_label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <option value="">All Months</option>
+              {data.availableMonths.map((m) => (
+                <option key={m.month_value} value={m.month_value}>
+                  {m.month_label}
+                </option>
+              ))}
+            </select>
 
             {/* Team */}
-            <Select
-              value={filters.team_filter || "__all__"}
-              onValueChange={(v) =>
-                applyFilter({ team_filter: v === "__all__" ? "" : v })
-              }
+            <select
+              value={filters.team_filter ?? ""}
+              onChange={(e) => applyFilter({ team_filter: e.target.value })}
+              className="h-9 w-auto min-w-36 rounded-md border border-border bg-card px-2 text-xs text-foreground cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-auto min-w-36 text-xs">
-                <SelectValue placeholder="All Teams" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Teams</SelectItem>
-                <SelectItem value="unassigned">Unassigned</SelectItem>
-                {data.medical_teams
-                  .filter((t) => (t.team_type as string) !== "shared")
-                  .map((t) => (
-                    <SelectItem key={t.id} value={String(t.id)}>
-                      {t.team_name}
-                      {t.team_type === "leadership_lead"
-                        ? " 👑"
-                        : t.team_type === "leadership_asst"
-                          ? " ⭐"
-                          : ""}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+              <option value="">All Teams</option>
+              <option value="unassigned">Unassigned</option>
+              {data.medical_teams
+                .filter((t) => (t.team_type as string) !== "shared")
+                .map((t) => (
+                  <option key={t.id} value={String(t.id)}>
+                    {t.team_name}
+                    {t.team_type === "leadership_lead"
+                      ? " 👑"
+                      : t.team_type === "leadership_asst"
+                        ? " ⭐"
+                        : ""}
+                  </option>
+                ))}
+            </select>
 
             {/* MR Status */}
-            <Select
-              value={filters.status_filter || "__all__"}
-              onValueChange={(v) =>
-                applyFilter({ status_filter: v === "__all__" ? "" : v })
-              }
+            <select
+              value={filters.status_filter ?? ""}
+              onChange={(e) => applyFilter({ status_filter: e.target.value })}
+              className="h-9 w-auto min-w-36 rounded-md border border-border bg-card px-2 text-xs text-foreground cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-auto min-w-36 text-xs">
-                <SelectValue placeholder="All Statuses" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Statuses</SelectItem>
-                <SelectItem value="unassigned">No Status</SelectItem>
-                {data.medical_record_status_options.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <option value="">All Statuses</option>
+              <option value="unassigned">No Status</option>
+              {data.medical_record_status_options.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
 
             {/* Assignment */}
-            <Select
-              value={filters.assignment_filter || "__all__"}
-              onValueChange={(v) =>
-                applyFilter({ assignment_filter: v === "__all__" ? "" : v })
+            <select
+              value={filters.assignment_filter ?? ""}
+              onChange={(e) =>
+                applyFilter({ assignment_filter: e.target.value })
               }
+              className="h-9 w-auto min-w-40 rounded-md border border-border bg-card px-2 text-xs text-foreground cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-auto min-w-40 text-xs">
-                <SelectValue placeholder="All Assignments" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all__">All Assignments</SelectItem>
-                <SelectItem value="no_specialist">No Specialist</SelectItem>
-                <SelectItem value="no_task">No Task Assigned</SelectItem>
-                <SelectItem value="no_both">
-                  No Specialist &amp; No Task
-                </SelectItem>
-              </SelectContent>
-            </Select>
+              <option value="">All Assignments</option>
+              <option value="no_specialist">No Specialist</option>
+              <option value="no_task">No Task Assigned</option>
+              <option value="no_both">No Specialist &amp; No Task</option>
+            </select>
 
             {/* Clear */}
             <button
