@@ -930,7 +930,7 @@ FROM hearings`,
       duplicateRecords.push(record);
     } else {
       // [HSLD-13-ST15] The same hearing twice in one sheet is imported once.
-      // shortcut: only within one request (2,000-row batch); a repeat in a later batch is not caught.
+      // Only within one request; the Import page drops repeats across batches. [HSLD-13-ST58]
       const fileKey = `${claimant}|${ssnFormatted ?? ""}|${hearingDate}`.toLowerCase();
       const firstRow = seenInFile.get(fileKey);
       if (firstRow !== undefined) {
