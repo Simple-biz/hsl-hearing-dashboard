@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint && node scripts/check-server-action-guards.mjs",
     "typecheck": "tsc --noEmit",
     "db:migrate": "dbmate --migrations-dir ./src/migrations --no-dump-schema migrate",
     "db:status": "dbmate --migrations-dir ./src/migrations --no-dump-schema status",
