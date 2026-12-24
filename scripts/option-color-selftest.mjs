@@ -32,6 +32,7 @@ assert.equal(teamHex(null), "#9ca3af");
 assert.equal(teamHex("", "#e5e7eb"), "#e5e7eb");
 assert.equal(teamHex("#123456"), "#123456");
 assert.equal(teamHex("abcdef"), "#abcdef");
+assert.equal(teamHex("constructor"), "constructor"); // inherited names are not colours
 assert.equal(isLight("pink"), false);
 assert.equal(isLight("#ffffff"), true);
 
