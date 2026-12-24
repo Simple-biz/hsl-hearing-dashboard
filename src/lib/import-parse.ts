@@ -67,13 +67,90 @@ export function assignmentStatusFor(raw: unknown): "withdrawal" | "wd_never_assi
   return null;
 }
 
-/** [HSLD-13-ST50] Rows per /api/import/check-duplicates request. Vercel refuses
- *  a request or reply over 4.5 MB, and each request reloads both hearing
- *  tables, so send as few as fit. Measured on dev-env 2026-12-25 with a
- *  25-column sheet: about 350 B a row up and 320 B a row back. The budget
- *  follows this sheet's own width; the 8,000 cap keeps the reply near 2.6 MB. */
-export function checkBatchSize(rows: unknown[], budget = 3_000_000): number {
-  if (rows.length === 0) return 1;
-  const perRow = JSON.stringify(rows).length / rows.length;
-  return Math.max(1, Math.min(8000, Math.floor(budget / perRow)));
+// [HSLD-13-ST58] Batches for /api/import/check-duplicates. Vercel refuses a
+// request or a reply over 4.5 MB, and each request reloads both hearing
+// tables, so send as few as fit. Each row counts its own UTF-8 size (with its
+// lookups or comments) against a 3 MB request budget; the row cap keeps a
+// typical reply small, and a batch Vercel still refuses (a reply full of
+// stored Post-HRG notes) is split in half and sent again.
+
+/** UTF-8 size of a value as it goes into the request JSON. */
+export function utf8Bytes(v: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(v ?? null)).length;
+}
+
+/** [start, end) row ranges, each within the byte budget and the row cap. */
+export function planBatches(
+  rowBytes: number[],
+  budget = 3_000_000,
+  maxRows = 6000,
+): [number, number][] {
+  const out: [number, number][] = [];
+  let start = 0;
+  let bytes = 0;
+  for (let i = 0; i < rowBytes.length; i++) {
+    if (i > start && (bytes + rowBytes[i] > budget || i - start >= maxRows)) {
+      out.push([start, i]);
+      start = i;
+      bytes = 0;
+    }
+    bytes += rowBytes[i];
+  }
+  if (rowBytes.length > start) out.push([start, rowBytes.length]);
+  return out;
+}
+
+/** Sheet row number of a cell ref ("B12" -> 12); data row i is sheet row i + 2. */
+function refRow(ref: string): number {
+  return Number(ref.replace(/^[A-Za-z]+/, ""));
+}
+
+/** Comments for data rows [start, end) only, keyed as the route reads them. */
+export function commentsForRows(
+  comments: Record<string, string>,
+  start: number,
+  end: number,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [ref, text] of Object.entries(comments)) {
+    const n = refRow(ref);
+    if (n >= start + 2 && n <= end + 1) out[ref] = text;
+  }
+  return out;
+}
+
+/** Bytes of comments per data row index, for planBatches. */
+export function commentBytesByRow(
+  comments: Record<string, string>,
+): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const [ref, text] of Object.entries(comments)) {
+    const i = refRow(ref) - 2;
+    out[i] = (out[i] ?? 0) + utf8Bytes(ref) + utf8Bytes(text) + 2;
+  }
+  return out;
+}
+
+/** True when Vercel refused the request or the reply as too large. */
+export async function isTooBig(res: Response): Promise<boolean> {
+  if (res.status === 413) return true;
+  if (res.ok) return false;
+  return (await res.clone().text()).includes("PAYLOAD_TOO_LARGE");
+}
+
+/** Sends each batch; `send` returns false when the batch was too large, and
+ *  that batch is split in half and sent again, down to one row. */
+export async function sendBatches(
+  batches: [number, number][],
+  send: (start: number, end: number) => Promise<boolean>,
+): Promise<void> {
+  const run = async (start: number, end: number): Promise<void> => {
+    if (await send(start, end)) return;
+    if (end - start <= 1)
+      throw new Error(`Row ${start + 2} is too large to check`);
+    const mid = start + Math.floor((end - start) / 2);
+    await run(start, mid);
+    await run(mid, end);
+  };
+  for (const [start, end] of batches) await run(start, end);
 }
