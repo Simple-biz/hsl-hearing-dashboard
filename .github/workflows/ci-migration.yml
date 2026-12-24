@@ -2,10 +2,13 @@ name: CI
 
 on:
   pull_request:
+    # hdf-prod too: hotfix PRs go straight there. [HSLD-13-ST37]
     branches:
       - dev-env
+      - hdf-prod
     paths:
       - "src/**"
+      - "scripts/**"
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
@@ -37,6 +40,14 @@ jobs:
 
       - name: Type check
         run: npm run typecheck
+
+      # The assert self-tests in scripts/*-selftest.mjs. [HSLD-13-ST37]
+      - name: Self-tests
+        run: |
+          for f in scripts/*-selftest.mjs; do
+            echo "== $f"
+            node --experimental-strip-types "$f" || exit 1
+          done
 
       - name: Build
         run: npm run build
