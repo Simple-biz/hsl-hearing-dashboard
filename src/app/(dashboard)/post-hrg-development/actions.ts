@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
-import { todayInNewYork } from "@/lib/timezone";
+import { todayInNewYork, sqlDateNY } from "@/lib/timezone";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -311,7 +311,7 @@ export async function fetchPostHrgDevPage(
     "(CASE WHEN p.record_type = 'MR' AND p.hearing_id IS NOT NULL THEN h.post_hrg_deadline ELSE p.deadline END)";
   const dateCol =
     params.dateField === "created_at"
-      ? "p.created_at::date"
+      ? "(p.created_at AT TIME ZONE 'America/New_York')::date"
       : params.dateField === "deadline"
         ? reviewDeadline
         : "p.hearing_date";
@@ -1762,14 +1762,14 @@ export async function fetchPostHrgActivityLog(
   }
 
   if (params.fromDate) {
-    conditions.push(`a.created_at >= $${idx}::date`);
+    conditions.push(`a.created_at >= ${sqlDateNY(idx)}`);
     values.push(params.fromDate);
     idx++;
   }
 
   if (params.toDate) {
     // Inclusive: include the whole end day.
-    conditions.push(`a.created_at < ($${idx}::date + INTERVAL '1 day')`);
+    conditions.push(`a.created_at < ${sqlDateNY(idx, "+ INTERVAL '1 day'")}`);
     values.push(params.toDate);
     idx++;
   }

@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
-import { convertToEST } from "@/lib/timezone";
+import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
 
 export interface HearingRow {
   id: number;
@@ -200,8 +200,8 @@ export async function fetchDashboardStats(
       COUNT(*) FILTER (WHERE assigned_rep_id IS NOT NULL)::int AS assigned,
       COUNT(*) FILTER (WHERE assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = ''))::int AS unassigned,
       COUNT(*) FILTER (WHERE assignment_status IS NOT NULL AND assignment_status != '')::int AS wd_status,
-      COUNT(*) FILTER (WHERE hearing_date >= CURRENT_DATE AND hearing_date <= CURRENT_DATE + 7)::int AS next_7_days,
-      COUNT(*) FILTER (WHERE to_char(hearing_date, 'YYYY-MM') = to_char(CURRENT_DATE, 'YYYY-MM'))::int AS this_month
+      COUNT(*) FILTER (WHERE hearing_date >= ${SQL_TODAY_NY} AND hearing_date <= ${SQL_TODAY_NY} + 7)::int AS next_7_days,
+      COUNT(*) FILTER (WHERE to_char(hearing_date, 'YYYY-MM') = to_char(${SQL_TODAY_NY}, 'YYYY-MM'))::int AS this_month
     FROM hearings h ${repFilter}
   `);
   const s = rows[0];
@@ -271,7 +271,7 @@ export async function fetchDashboardData(
       "SELECT id, name, is_active, bg_color FROM rep_docs_assignees WHERE is_active = true ORDER BY display_order",
     ),
     db.query(`SELECT id, claimant, hearing_date::text, converted_time_est::text FROM hearings
-      WHERE assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = '') AND hearing_date >= CURRENT_DATE
+      WHERE assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = '') AND hearing_date >= ${SQL_TODAY_NY}
       ORDER BY hearing_date ASC, converted_time_est ASC LIMIT 1`),
     db.query(`SELECT r.id, r.name, COUNT(h.id)::int AS hearing_count FROM representatives r
       LEFT JOIN hearings h ON h.assigned_rep_id = r.id WHERE r.is_active = true GROUP BY r.id, r.name ORDER BY r.name`),
@@ -281,8 +281,8 @@ export async function fetchDashboardData(
         COUNT(*) FILTER (WHERE assigned_rep_id IS NOT NULL)::int AS assigned,
         COUNT(*) FILTER (WHERE assigned_rep_id IS NULL AND (assignment_status IS NULL OR assignment_status = ''))::int AS unassigned,
         COUNT(*) FILTER (WHERE assignment_status IS NOT NULL AND assignment_status != '')::int AS wd_status,
-        COUNT(*) FILTER (WHERE hearing_date >= CURRENT_DATE AND hearing_date <= CURRENT_DATE + 7)::int AS next_7_days,
-        COUNT(*) FILTER (WHERE to_char(hearing_date, 'YYYY-MM') = to_char(CURRENT_DATE, 'YYYY-MM'))::int AS this_month
+        COUNT(*) FILTER (WHERE hearing_date >= ${SQL_TODAY_NY} AND hearing_date <= ${SQL_TODAY_NY} + 7)::int AS next_7_days,
+        COUNT(*) FILTER (WHERE to_char(hearing_date, 'YYYY-MM') = to_char(${SQL_TODAY_NY}, 'YYYY-MM'))::int AS this_month
       FROM hearings h ${repFilter}
     `),
   ]);
@@ -1398,7 +1398,7 @@ export async function emailAllReps(monthFilter: string) {
   const params: string[] = [];
 
   if (monthFilter === "future") {
-    where += " AND h.hearing_date >= CURRENT_DATE";
+    where += ` AND h.hearing_date >= ${SQL_TODAY_NY}`;
   } else if (monthFilter !== "all" && monthFilter) {
     where += " AND to_char(h.hearing_date, 'YYYY-MM') = $1";
     params.push(monthFilter);
@@ -1489,7 +1489,7 @@ export async function getUnassignedHearingIds(
   let paramIdx = 1;
 
   if (monthFilter === "future") {
-    where += " AND hearing_date >= CURRENT_DATE";
+    where += ` AND hearing_date >= ${SQL_TODAY_NY}`;
   } else if (monthFilter !== "all" && monthFilter) {
     // Use date range instead of to_char to avoid any timezone issues
     const [yr, mo] = monthFilter.split("-").map(Number);
@@ -1574,7 +1574,7 @@ export async function unassignAll(options: {
   let paramIdx = 1;
 
   if (options.monthFilter === "future") {
-    where += " AND h.hearing_date >= CURRENT_DATE";
+    where += ` AND h.hearing_date >= ${SQL_TODAY_NY}`;
   } else if (options.monthFilter !== "all" && options.monthFilter) {
     where += ` AND to_char(h.hearing_date, 'YYYY-MM') = $${paramIdx}`;
     params.push(options.monthFilter);
@@ -1584,19 +1584,19 @@ export async function unassignAll(options: {
   if (options.assignDateFilter) {
     switch (options.assignDateFilter) {
       case "today":
-        where += " AND h.assignment_timestamp::date = CURRENT_DATE";
+        where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`;
         break;
       case "yesterday":
         where +=
-          " AND h.assignment_timestamp::date = CURRENT_DATE - INTERVAL '1 day'";
+          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`;
         break;
       case "last_7_days":
         where +=
-          " AND h.assignment_timestamp::date >= CURRENT_DATE - INTERVAL '7 days'";
+          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date >= ${SQL_TODAY_NY} - INTERVAL '7 days'`;
         break;
       case "custom":
         if (options.customAssignDate) {
-          where += ` AND h.assignment_timestamp::date = $${paramIdx}`;
+          where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = $${paramIdx}`;
           params.push(options.customAssignDate);
           paramIdx++;
         }
@@ -1635,7 +1635,7 @@ export async function getUnassignedCount(
   let paramIdx = 1;
 
   if (monthFilter === "future") {
-    where += " AND hearing_date >= CURRENT_DATE";
+    where += ` AND hearing_date >= ${SQL_TODAY_NY}`;
   } else if (monthFilter !== "all" && monthFilter) {
     const [yr, mo] = monthFilter.split("-").map(Number);
     const firstDay = `${monthFilter}-01`;
@@ -1677,7 +1677,7 @@ export async function getUnassignPreview(options: {
   let paramIdx = 1;
 
   if (options.monthFilter === "future") {
-    where += " AND h.hearing_date >= CURRENT_DATE";
+    where += ` AND h.hearing_date >= ${SQL_TODAY_NY}`;
   } else if (options.monthFilter && options.monthFilter !== "all") {
     where += ` AND to_char(h.hearing_date, 'YYYY-MM') = $${paramIdx}`;
     params.push(options.monthFilter);
@@ -1687,19 +1687,19 @@ export async function getUnassignPreview(options: {
   if (options.assignDateFilter) {
     switch (options.assignDateFilter) {
       case "today":
-        where += " AND h.assignment_timestamp::date = CURRENT_DATE";
+        where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`;
         break;
       case "yesterday":
         where +=
-          " AND h.assignment_timestamp::date = CURRENT_DATE - INTERVAL '1 day'";
+          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`;
         break;
       case "last_7_days":
         where +=
-          " AND h.assignment_timestamp::date >= CURRENT_DATE - INTERVAL '7 days'";
+          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date >= ${SQL_TODAY_NY} - INTERVAL '7 days'`;
         break;
       case "custom":
         if (options.customAssignDate) {
-          where += ` AND h.assignment_timestamp::date = $${paramIdx}`;
+          where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = $${paramIdx}`;
           params.push(options.customAssignDate);
           paramIdx++;
         }
@@ -1733,7 +1733,7 @@ export async function getEmailPreviewStats(monthFilter: string) {
   const params: string[] = [];
 
   if (monthFilter === "future") {
-    where += " AND h.hearing_date >= CURRENT_DATE";
+    where += ` AND h.hearing_date >= ${SQL_TODAY_NY}`;
   } else if (monthFilter !== "all" && monthFilter) {
     where += " AND to_char(h.hearing_date, 'YYYY-MM') = $1";
     params.push(monthFilter);
@@ -1870,17 +1870,17 @@ export async function fetchActivityLog(params: {
 
   // Date filter
   if (params.dateRange === "today") {
-    conditions.push("a.created_at >= CURRENT_DATE");
+    conditions.push(`a.created_at >= ${sqlStartNY("day")}`);
   } else if (params.dateRange === "this_week") {
-    conditions.push("a.created_at >= date_trunc('week', CURRENT_DATE)");
+    conditions.push(`a.created_at >= ${sqlStartNY("week")}`);
   } else if (params.dateRange === "this_month") {
-    conditions.push("a.created_at >= date_trunc('month', CURRENT_DATE)");
+    conditions.push(`a.created_at >= ${sqlStartNY("month")}`);
   } else if (params.dateRange === "custom" && params.dateFrom) {
-    conditions.push(`a.created_at >= $${idx}::date`);
+    conditions.push(`a.created_at >= ${sqlDateNY(idx)}`);
     values.push(params.dateFrom);
     idx++;
     if (params.dateTo) {
-      conditions.push(`a.created_at <= $${idx}::date + 1`);
+      conditions.push(`a.created_at <= ${sqlDateNY(idx, "+ 1")}`);
       values.push(params.dateTo);
       idx++;
     }
@@ -1989,18 +1989,18 @@ export async function fetchRepStats(params: {
   const values: unknown[] = [];
 
   if (params.dateRange === "today") {
-    dateCondition = "AND h.assignment_timestamp >= CURRENT_DATE";
+    dateCondition = `AND h.assignment_timestamp >= ${sqlStartNY("day")}`;
   } else if (params.dateRange === "this_week") {
     dateCondition =
-      "AND h.assignment_timestamp >= date_trunc('week', CURRENT_DATE)";
+      `AND h.assignment_timestamp >= ${sqlStartNY("week")}`;
   } else if (params.dateRange === "this_month") {
     dateCondition =
-      "AND h.assignment_timestamp >= date_trunc('month', CURRENT_DATE)";
+      `AND h.assignment_timestamp >= ${sqlStartNY("month")}`;
   } else if (params.dateRange === "custom" && params.dateFrom) {
-    dateCondition = "AND h.assignment_timestamp >= $1::date";
+    dateCondition = `AND h.assignment_timestamp >= ${sqlDateNY(1)}`;
     values.push(params.dateFrom);
     if (params.dateTo) {
-      dateCondition += " AND h.assignment_timestamp <= $2::date + 1";
+      dateCondition += ` AND h.assignment_timestamp <= ${sqlDateNY(2, "+ 1")}`;
       values.push(params.dateTo);
     }
   }
