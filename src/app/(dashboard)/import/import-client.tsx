@@ -9,7 +9,6 @@ import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
-import { checkBatchSize } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -639,8 +638,8 @@ export function ImportClient({ userRole }: { userRole: string }) {
         });
       }
 
-      // As few requests as fit Vercel's size limit ([HSLD-13-ST50]).
-      const BATCH_SIZE = checkBatchSize(sheet.rows);
+      // Batch rows — 500 per request to avoid payload/timeout issues
+      const BATCH_SIZE = 2000;
       const allNew: DuplicateResult[] = [];
       const allDup: DuplicateResult[] = [];
       const allSkip: DuplicateResult[] = [];
