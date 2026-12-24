@@ -1610,6 +1610,7 @@ export async function unassignAll(options: {
 export async function bulkUnassignHearings(hearingIds: number[]) {
   const { requireFieldAccess } = await import("@/lib/field-access");
   await requireFieldAccess("dashboard", "bulk_unassign");
+  await requireFieldAccess("dashboard", "assigned_rep_id"); // the old per-row path checked this too
   return { unassigned: await unassignHearingsLogged(hearingIds) };
 }
 
