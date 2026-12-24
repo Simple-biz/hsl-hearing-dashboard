@@ -192,8 +192,10 @@ export function parseCommentLine(line: string): {
   const inside = m[1].trim();
   const note = (m[2] ?? "").trim();
   const cut = inside.lastIndexOf(" - ");
-  if (cut > 0)
-    return { user: inside.slice(0, cut).trim(), date: inside.slice(cut + 3).trim() || null, note };
+  // The tail is a date only if it looks like one; "[Jane Doe - Paralegal]" is
+  // all author. [HSLD-03-PR21]
+  if (cut > 0 && looksLikeDate(inside.slice(cut + 3).trim()))
+    return { user: inside.slice(0, cut).trim(), date: inside.slice(cut + 3).trim(), note };
   if (looksLikeDate(inside)) return { user: null, date: inside, note };
   return { user: inside, date: null, note };
 }
@@ -216,13 +218,30 @@ export function commentDateIso(date: string): string {
   let y = 0, m = 0, d = 0;
   let r = t.match(/^([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2}),\s+(\d{4})$/);
   if (r) [y, m, d] = [+r[3], MONTHS.indexOf(r[1].toLowerCase()) + 1, +r[2]];
-  else if ((r = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) [y, m, d] = [+r[3], +r[1], +r[2]];
+  else if ((r = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/)))
+    [y, m, d] = [r[3].length === 2 ? 2000 + +r[3] : +r[3], +r[1], +r[2]];
   else if ((r = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) [y, m, d] = [+r[1], +r[2], +r[3]];
   if (!y || m < 1 || m > 12 || d < 1 || d > 31) return date;
   // 17:00 UTC is noon in New York in winter and 1 PM in summer; step back to noon.
   const guess = new Date(Date.UTC(y, m - 1, d, 17));
+  // A day that does not exist (2/30) would roll into the next month. [HSLD-03-PR21]
+  if (guess.getUTCMonth() !== m - 1 || guess.getUTCDate() !== d) return date;
   const nyHour = Number(
     new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(guess),
   );
   return new Date(guess.getTime() - (nyHour - 12) * 3_600_000).toISOString();
+}
+
+/** [HSLD-03-PR21] True when a new note's text is already stored, either as one
+ *  note or as a run of consecutive notes (imports before [HSLD-13-ST64] split a
+ *  multi-line reply into one note per line). Pass normalized texts. */
+export function noteAlreadyStored(stored: string[], text: string): boolean {
+  for (let i = 0; i < stored.length; i++) {
+    let run = "";
+    for (let j = i; j < stored.length && run.length < text.length; j++) {
+      run = run ? `${run} ${stored[j]}` : stored[j];
+      if (run === text) return true;
+    }
+  }
+  return false;
 }

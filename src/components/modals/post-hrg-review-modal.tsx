@@ -1252,7 +1252,7 @@ function PhdInternalReview({
                 >
                   <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-1">
                     <span className="font-medium">{n.user || "Unknown"}</span>
-                    {n.date && <span>{n.date}</span>}
+                    {n.date && <span>{fmtNoteDate(n.date)}</span>}
                   </div>
                   <p className="text-xs whitespace-pre-wrap">{n.note}</p>
                 </div>
@@ -1576,6 +1576,20 @@ function AddNote({
   );
 }
 
+// Note dates as "Mar 5, 12:00 PM"; text that is not a date is shown as is.
+// Shared by both note lists. [HSLD-03-PR21]
+function fmtNoteDate(d: string): string {
+  if (!d) return "";
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return d;
+  return dt.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function NotesHistory({
   notes,
   canEdit,
@@ -1615,17 +1629,7 @@ function NotesHistory({
     new Set(),
   );
 
-  const fmt = (d: string) => {
-    if (!d) return "";
-    const dt = new Date(d);
-    if (isNaN(dt.getTime())) return d;
-    return dt.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  };
+  const fmt = fmtNoteDate;
 
   const toggleHistory = (i: number) => {
     setExpandedHistory((prev) => {
