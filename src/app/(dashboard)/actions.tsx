@@ -891,6 +891,12 @@ export async function updateHearing(
         WHERE id = $2`,
       [value, hearingId],
     );
+  } else if (field === "assigned_rep_id" && !value) {
+    // Clear the assignment time too, as both bulk unassign paths do. [HSLD-13-ST57]
+    await db.query(
+      `UPDATE hearings SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE id = $1`,
+      [hearingId],
+    );
   } else {
     // Perform the standard update
     await db.query(`UPDATE hearings SET ${field} = $1 WHERE id = $2`, [
