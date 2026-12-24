@@ -82,6 +82,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import {
   updateHearing,
   deleteHearing,
+  bulkUnassignHearings,
   autoAssignSingle,
   fetchHearingsPage,
   bulkAutoAssignSelected,
@@ -3817,9 +3818,7 @@ export function DashboardClient({
   const handleBulkUnassign = useCallback(async () => {
     if (!confirm(`Unassign ${selectedIdsRef.current.size} hearings?`)) return;
     const ids = Array.from(selectedIdsRef.current);
-    for (const id of ids) {
-      await updateHearing(id, "assigned_rep_id", null);
-    }
+    await bulkUnassignHearings(ids); // one statement, logged per hearing [HSLD-13-ST48]
     clearSelection();
     fetchPage(filters, page, pageSize, sortKey, sortDir);
   }, [filters, page, pageSize, sortKey, sortDir, fetchPage, clearSelection]);
