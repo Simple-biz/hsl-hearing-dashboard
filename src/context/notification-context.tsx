@@ -52,6 +52,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   // Initial load + polling
   useEffect(() => {
     mountedRef.current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load plus the bell's polling; refresh sets its own loading flag [HSLD-FR2-ST1]
     refresh();
     const id = setInterval(refresh, POLL_INTERVAL);
     return () => {

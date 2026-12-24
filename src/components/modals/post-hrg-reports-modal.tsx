@@ -686,6 +686,7 @@ export function PostHrgReportsModal({ open, onClose, recordType }: Props) {
   // Load on open, reload when scoped type changes
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads the report when the modal opens or the scoped type changes [HSLD-FR2-ST1]
     loadData(scopedType);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, scopedType]);
