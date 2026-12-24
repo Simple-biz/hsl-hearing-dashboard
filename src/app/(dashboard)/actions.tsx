@@ -2,6 +2,7 @@
 
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
+import { HEARING_CHECKBOX_FIELDS, isHearingCheckboxField } from "@/lib/hearing-checkboxes";
 import { requireHearingAccess } from "@/lib/action-guards";
 import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
@@ -694,14 +695,7 @@ export async function updateHearing(
 
   // Boolean workflow checkboxes that carry a companion `<field>_at` timestamp
   // column — toggling them stamps/clears that column (see the update below).
-  const CHECKBOX_STAMP_FIELDS = new Set([
-    "task_assigned",
-    "rep_docs_complete",
-    "fee_agreement_complete",
-    "five_day_notice",
-    "phi_sheet_complete",
-    "post_hrg_report",
-  ]);
+  const CHECKBOX_STAMP_FIELDS = new Set<string>(HEARING_CHECKBOX_FIELDS);
 
   // ── Per-user field-access gate ────────────────────────────────────────
   // Falls through to role default when no override row exists; bypasses
@@ -774,6 +768,7 @@ export async function updateHearing(
     fee_agreement_complete: "Fee Agreement",
     five_day_notice: "5-Day Notice",
     phi_sheet_complete: "PHI Sheet",
+    post_hrg_report: "Post HRG Report",
     post_hrg_review: "Post HRG Review",
     post_hrg_notes: "Post HRG Notes",
     post_hrg_deadline: "Post HRG Deadline",
@@ -1090,15 +1085,7 @@ export async function updateHearing(
       }
     }
     // Boolean fields
-    if (
-      [
-        "task_assigned",
-        "rep_docs_complete",
-        "fee_agreement_complete",
-        "five_day_notice",
-        "phi_sheet_complete",
-      ].includes(f)
-    ) {
+    if (isHearingCheckboxField(f)) {
       return v ? "checked" : "unchecked";
     }
     return String(v);
