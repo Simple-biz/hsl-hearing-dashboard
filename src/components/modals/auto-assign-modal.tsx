@@ -106,6 +106,7 @@ export function AutoAssignModal({
   const selectedCount = repStates.filter((r) => r.selected).length;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refetches the unassigned count when the filters change; the loading flag is reset first by design [HSLD-FR2-ST1]
     setUnassignedCount(null);
     setLoading(true);
     setResult(null);

@@ -244,6 +244,7 @@ export function ScheduleClient({
   // same fix as the public schedule page's monthLoading guard.
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fetches the exception for the selected rep and month; the loading guard stops the banner flashing stale state [HSLD-FR2-ST1]
     setExceptionLoading(true);
     getScheduleDeadlineException(selectedRepId, selectedMonth).then(
       (has) => {

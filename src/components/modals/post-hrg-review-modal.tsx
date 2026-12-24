@@ -834,6 +834,7 @@ function PhdInternalReview({
   // as read-only context.
   useEffect(() => {
     if (!linkedHearingId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the deliberate 8-second polling and server syncs (CLAUDE.md) [HSLD-FR2-ST1]
       setHearingNotes([]);
       return;
     }
@@ -871,6 +872,7 @@ function PhdInternalReview({
   // offer "Also apply to" cascade checkboxes. No-op for orphan PHD rows.
   useEffect(() => {
     if (!linkedHearingId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clears or fetches the cascade record types when the linked hearing changes [HSLD-FR2-ST1]
       setAvailableCascadeTypes(null);
       return;
     }
@@ -1441,6 +1443,7 @@ function DeadlineRow({
   useEffect(() => {
     const fromIso = isoToUs(deadline);
     if (fromIso !== text && usToIso(text) !== deadline) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps the deadline text in step with outside changes without fighting typing [HSLD-FR2-ST1]
       setText(fromIso);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

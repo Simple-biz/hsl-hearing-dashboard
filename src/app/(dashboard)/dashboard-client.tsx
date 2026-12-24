@@ -77,6 +77,7 @@ import { AddToPostHrgModal } from "@/components/modals/add-to-post-hrg-modal";
 import { PostHrgReviewModal } from "@/components/modals/post-hrg-review-modal";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   updateHearing,
   deleteHearing,
@@ -3120,11 +3121,12 @@ export function DashboardClient({
         .map((o) => ({ value: o.option_value, label: o.option_value })),
     [configOptions],
   );
-  // Always start as `false` — matches SSR exactly. Switched to the real
-  // value in the useEffect below after hydration completes. Lazy-initing
-  // from window.matchMedia would diverge SSR vs first client render on
-  // mobile viewports and shift radix's useId counter (hydration warning).
-  const [isMobile, setIsMobile] = useState(false);
+  // Declared before the effect below reads it. [HSLD-FR2-ST1]
+  const [archivedCount, setArchivedCount] = useState(0);
+  // `false` on the server and during hydration, then the real viewport, so
+  // SSR and the first client render match (radix's useId counter stays in
+  // step). useIsMobile does this without a setState in an effect.
+  const isMobile = useIsMobile();
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     requestAnimationFrame(() => setMounted(true));
@@ -3134,13 +3136,6 @@ export function DashboardClient({
       getArchivedHearingsCount().then(setArchivedCount);
     }
   }, [userRole]);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px)");
-    setIsMobile(mq.matches); // sync to actual viewport once we're on the client
-    const handler = () => setIsMobile(mq.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
   const [, startTransition] = useTransition();
   const [postHrgHearing, setPostHrgHearing] = useState<HearingRow | null>(null);
   const [showAddHearing, setShowAddHearing] = useState(false);
@@ -3156,7 +3151,6 @@ export function DashboardClient({
   const [archivedHearings, setArchivedHearings] = useState<
     ArchivedHearingRow[]
   >([]);
-  const [archivedCount, setArchivedCount] = useState(0);
   const [archiveLoading, setArchiveLoading] = useState(false);
 
   const [previewRepId, setPreviewRepId] = useState<number | null>(null);
