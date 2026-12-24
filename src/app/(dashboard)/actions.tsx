@@ -2492,6 +2492,7 @@ export async function archiveHearings(
             task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
             five_day_notice_at, phi_sheet_complete_at, post_hrg_report, post_hrg_report_at,
             client_engagement, poc, poc_synced_at,
+            linked_records,
             archived_by
           )
           SELECT
@@ -2518,6 +2519,23 @@ export async function archiveHearings(
             task_assigned_at, rep_docs_complete_at, fee_agreement_complete_at,
             five_day_notice_at, phi_sheet_complete_at, post_hrg_report, post_hrg_report_at,
             client_engagement, poc, poc_synced_at,
+            -- The child rows the DELETE below cascades away (and the Post-HRG
+            -- Dev records it detaches), kept so unarchive can put them back.
+            -- Each list is [] when empty, never null. [HSLD-13-ST32]
+            -- shortcut: casewell_check_items also cascades but is left to the
+            -- POC sync to recreate; add it here if that ever changes.
+            jsonb_build_object(
+              'representative_docs',
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM representative_docs c WHERE c.hearing_id = hearings.id),
+              'rescheduled_history',
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM rescheduled_history c WHERE c.hearing_id = hearings.id),
+              'post_hrg_deadline_history',
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM post_hrg_deadline_history c WHERE c.hearing_id = hearings.id),
+              'hearing_reminders',
+                (SELECT COALESCE(jsonb_agg(to_jsonb(c)), '[]'::jsonb) FROM hearing_reminders c WHERE c.hearing_id = hearings.id),
+              'post_hrg_development_ids',
+                (SELECT COALESCE(jsonb_agg(c.id), '[]'::jsonb) FROM post_hrg_development c WHERE c.hearing_id = hearings.id)
+            ),
             $2
           FROM hearings WHERE id = $1
           ON CONFLICT (hearing_id) DO NOTHING
@@ -2662,6 +2680,45 @@ export async function unarchiveHearing(archiveId: number) {
           COALESCE(client_engagement, 'white'), poc, poc_synced_at
         FROM archived_hearings WHERE id = $1
         RETURNING id
+      ),
+      -- [HSLD-13-ST32] Put back the child rows archived with the hearing, in
+      -- the same statement. Rows archived before the snapshot have none.
+      -- jsonb_strip_nulls drops any list saved as JSON null. A child table
+      -- that later gains a NOT NULL column needs a default here too, since
+      -- older snapshots lack the key.
+      lr AS (SELECT jsonb_strip_nulls(linked_records) AS v FROM archived_hearings WHERE id = $1),
+      rd AS (
+        INSERT INTO representative_docs
+        SELECT r.* FROM jsonb_populate_recordset(NULL::representative_docs, (
+          -- A user deleted while archived can no longer be the acknowledger.
+          SELECT jsonb_agg(
+            CASE WHEN e->>'rep_docs_acknowledged_by' IS NULL
+                   OR EXISTS (SELECT 1 FROM users u WHERE u.id = (e->>'rep_docs_acknowledged_by')::int)
+                 THEN e
+                 ELSE e || '{"rep_docs_acknowledged_by": null}'::jsonb END)
+          FROM lr, jsonb_array_elements(lr.v->'representative_docs') e
+        )) r
+        WHERE EXISTS (SELECT 1 FROM restored)
+      ),
+      rh AS (
+        INSERT INTO rescheduled_history
+        SELECT r.* FROM lr, jsonb_populate_recordset(NULL::rescheduled_history, lr.v->'rescheduled_history') r
+        WHERE EXISTS (SELECT 1 FROM restored)
+      ),
+      dh AS (
+        INSERT INTO post_hrg_deadline_history
+        SELECT r.* FROM lr, jsonb_populate_recordset(NULL::post_hrg_deadline_history, lr.v->'post_hrg_deadline_history') r
+        WHERE EXISTS (SELECT 1 FROM restored)
+      ),
+      hr AS (
+        INSERT INTO hearing_reminders
+        SELECT r.* FROM lr, jsonb_populate_recordset(NULL::hearing_reminders, lr.v->'hearing_reminders') r
+        WHERE EXISTS (SELECT 1 FROM restored)
+      ),
+      phd AS (
+        UPDATE post_hrg_development SET hearing_id = (SELECT id FROM restored)
+        WHERE hearing_id IS NULL
+          AND id IN (SELECT (jsonb_array_elements_text(v->'post_hrg_development_ids'))::int FROM lr)
       )
       DELETE FROM archived_hearings WHERE id = $1 AND EXISTS (SELECT 1 FROM restored)`,
       [archiveId],
