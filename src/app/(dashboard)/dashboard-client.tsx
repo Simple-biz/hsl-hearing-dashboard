@@ -3823,6 +3823,7 @@ export function DashboardClient({
     } catch (e) {
       console.error("Unassign failed:", e); // e.g. access refused [HSLD-13-ST57]
       alert("Unassign failed");
+      fetchPage(filters, page, pageSize, sortKey, sortDir); // show what really saved
       return;
     }
     clearSelection();
