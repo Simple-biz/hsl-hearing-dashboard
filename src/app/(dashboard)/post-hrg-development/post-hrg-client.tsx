@@ -46,6 +46,7 @@ import { PostHrgReportsModal } from "@/components/modals/post-hrg-reports-modal"
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
+import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 import { isLight } from "@/lib/option-color";
 
@@ -2884,105 +2885,10 @@ export function PostHrgClient({
         try {
           const data = new Uint8Array(e.target!.result as ArrayBuffer);
           const wb = XLSX.read(data, { type: "array", cellStyles: true });
-          const threadedComments: Record<number, Record<string, string>> = {};
-          try {
-            const JSZip = (await import("jszip")).default;
-            const zip = await JSZip.loadAsync(data);
-            const personLookup: Record<string, string> = {};
-            const personFile = zip.file("xl/persons/person.xml");
-            if (personFile) {
-              const pXml = await personFile.async("text");
-              const pDoc = new DOMParser().parseFromString(pXml, "text/xml");
-              const ns =
-                "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
-              let persons = pDoc.getElementsByTagNameNS(ns, "person");
-              if (persons.length === 0)
-                persons = pDoc.getElementsByTagName("person");
-              for (const p of Array.from(persons)) {
-                const pid = p.getAttribute("id") || "";
-                const name = p.getAttribute("displayName") || "";
-                if (pid && name) personLookup[pid] = name;
-              }
-            }
-            for (let si = 0; si < wb.SheetNames.length; si++) {
-              const relsFile = zip.file(
-                `xl/worksheets/_rels/sheet${si + 1}.xml.rels`,
-              );
-              if (!relsFile) continue;
-              const relsXml = await relsFile.async("text");
-              const relsDoc = new DOMParser().parseFromString(
-                relsXml,
-                "text/xml",
-              );
-              for (const rel of Array.from(
-                relsDoc.getElementsByTagName("Relationship"),
-              )) {
-                const type = rel.getAttribute("Type") || "";
-                const target = rel.getAttribute("Target") || "";
-                if (type.includes("threadedComment")) {
-                  const tcFile = zip.file(target.replace(/^\.\.\//, "xl/"));
-                  if (!tcFile) continue;
-                  const tcXml = await tcFile.async("text");
-                  const tcDoc = new DOMParser().parseFromString(
-                    tcXml,
-                    "text/xml",
-                  );
-                  const ns2 =
-                    "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
-                  let tcEls = tcDoc.getElementsByTagNameNS(
-                    ns2,
-                    "threadedComment",
-                  );
-                  if (tcEls.length === 0)
-                    tcEls = tcDoc.getElementsByTagName("threadedComment");
-                  const sheetComments: Record<string, string[]> = {};
-                  for (const tc of Array.from(tcEls)) {
-                    const ref = tc.getAttribute("ref");
-                    if (!ref) continue;
-                    const personId = tc.getAttribute("personId") || "";
-                    const author = personLookup[personId] || "";
-                    const dateStr = tc.getAttribute("dT") || "";
-                    let datePart = "";
-                    if (dateStr)
-                      try {
-                        datePart = new Date(dateStr).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric", year: "numeric" },
-                        );
-                      } catch {
-                        /* */
-                      }
-                    let text = "";
-                    const textEls = tc.getElementsByTagNameNS(ns2, "text");
-                    if (textEls.length > 0) text = textEls[0].textContent || "";
-                    else {
-                      const fb = tc.getElementsByTagName("text");
-                      if (fb.length > 0) text = fb[0].textContent || "";
-                    }
-                    if (text.trim()) {
-                      if (!sheetComments[ref]) sheetComments[ref] = [];
-                      const prefix =
-                        author && datePart
-                          ? `[${author} - ${datePart}] `
-                          : author
-                            ? `[${author}] `
-                            : datePart
-                              ? `[${datePart}] `
-                              : "";
-                      sheetComments[ref].push(prefix + text.trim());
-                    }
-                  }
-                  const merged: Record<string, string> = {};
-                  for (const [ref2, texts] of Object.entries(sheetComments))
-                    merged[ref2] = texts.join("\n");
-                  if (!threadedComments[si]) threadedComments[si] = {};
-                  Object.assign(threadedComments[si], merged);
-                }
-              }
-            }
-          } catch {
-            /* */
-          }
+          const threadedComments = await extractThreadedComments(
+            data,
+            wb.SheetNames.length,
+          );
           const parsed: SheetData[] = wb.SheetNames.map((name, sheetIdx) => {
             const ws = wb.Sheets[name];
             const json = XLSX.utils.sheet_to_json<unknown[]>(ws, {
@@ -2992,31 +2898,8 @@ export function PostHrgClient({
             });
             const headers = (json[0] as string[]) || [];
             const rows = trimTrailingBlankRows(json.slice(1));
-            const comments: Record<string, string> = {};
-            for (const [cell, val] of Object.entries(ws) as [
-              string,
-              unknown,
-            ][]) {
-              if (cell.startsWith("!")) continue;
-              const v = val as { c?: { t?: string; a?: string }[] };
-              if (v.c && Array.isArray(v.c) && v.c.length > 0) {
-                const parts = v.c
-                  .map((c: { t?: string; a?: string }) => {
-                    const author2 = c.a || "";
-                    const text2 = (c.t || "").trim();
-                    if (!text2) return "";
-                    return author2 ? `[${author2}] ${text2}` : text2;
-                  })
-                  .filter(Boolean);
-                if (parts.length > 0) comments[cell] = parts.join("\n");
-              }
-            }
-            if (threadedComments[sheetIdx]) {
-              for (const [ref3, text3] of Object.entries(
-                threadedComments[sheetIdx],
-              ))
-                comments[ref3] = text3;
-            }
+            // Threaded comments win over old-style notes. [HSLD-13-ST45]
+            const comments = sheetComments(ws, threadedComments[sheetIdx]);
             return { name, headers, rows, comments };
           });
           setSheets(parsed);
