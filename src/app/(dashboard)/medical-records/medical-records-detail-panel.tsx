@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import type { Hearing } from "./types";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { teamHex, isLight } from "@/lib/option-color";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -42,19 +43,7 @@ function fmtTime(t: string | null): string {
   return `${h}:${m[2]} ${ampm}`;
 }
 
-function teamHex(color: string | null): string {
-  if (!color) return "#e5e7eb";
-  return color.startsWith("#") ? color : `#${color}`;
-}
 
-function isLightHex(hex: string): boolean {
-  const c = hex.replace("#", "");
-  if (c.length !== 6) return false;
-  const r = parseInt(c.slice(0, 2), 16);
-  const g = parseInt(c.slice(2, 4), 16);
-  const b = parseInt(c.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 155;
-}
 
 function Section({
   title,
@@ -146,9 +135,9 @@ export function MedicalRecordsDetailPanel({ row, onClose }: Props) {
 
   if (!row) return null;
 
-  const teamColor = teamHex(row.mr_team_color);
+  const teamColor = teamHex(row.mr_team_color, "#e5e7eb");
   const teamText = row.mr_team_id
-    ? isLightHex(teamColor)
+    ? isLight(teamColor)
       ? "#1f2937"
       : "#fff"
     : "#374151";

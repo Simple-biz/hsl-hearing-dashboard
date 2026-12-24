@@ -47,6 +47,7 @@ import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
+import { isLight } from "@/lib/option-color";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -169,15 +170,10 @@ function getIndicatorColor(value: string | null): string | null {
 // dark slate text; dark fills get white. Keeps status pills legible even when
 // the configured option color is itself a pale pastel.
 function deriveBadgeColors(hex: string): { bg: string; color: string } {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  if ([r, g, b].some((n) => Number.isNaN(n))) {
+  if (!/^#?[0-9a-fA-F]{6}$/.test(hex)) {
     return { bg: hex, color: "#111827" };
   }
-  const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 180;
-  return { bg: hex, color: isLight ? "#1F2937" : "#ffffff" };
+  return { bg: hex, color: isLight(hex, 180) ? "#1F2937" : "#ffffff" };
 }
 
 // True when `createdAt` is the same calendar day as "now" in the user's local

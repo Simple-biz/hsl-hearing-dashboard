@@ -62,7 +62,7 @@ import { TeamStatsModal } from "@/components/modals/team-stats-modal";
 import { ActivityLogModal } from "@/components/modals/activity-log-modal";
 import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 import { MedicalRecordsDetailPanel } from "./medical-records-detail-panel";
-import { optionColorStyle } from "@/lib/option-color";
+import { optionColorStyle, teamHex } from "@/lib/option-color";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -76,23 +76,7 @@ const STATUS_COLUMNS = [
   "URGENT! NEEDS ATTENTION",
 ] as const;
 
-const TEAM_HEX: Record<string, string> = {
-  blue: "#3b82f6",
-  orange: "#f97316",
-  green: "#22c55e",
-  yellow: "#eab308",
-  purple: "#a855f7",
-  red: "#ef4444",
-  pink: "#ec4899",
-  teal: "#14b8a6",
-  indigo: "#6366f1",
-  cyan: "#06b6d4",
-};
 
-function teamHex(color: string | null | undefined): string {
-  if (!color) return "#9ca3af";
-  return TEAM_HEX[color] ?? color;
-}
 
 // Same values as the Dashboard's ENGAGEMENT_COLORS/OPTIONS — one shared
 // hearings.client_engagement column, kept in sync by hand since the two

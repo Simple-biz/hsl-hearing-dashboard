@@ -28,6 +28,7 @@ import type {
   WithdrawalRow,
 } from "./action";
 import { getMrReportsData } from "./action";
+import { teamHex } from "@/lib/option-color";
 
 // ─── Shared chart styles ──────────────────────────────────────────────────────
 
@@ -43,18 +44,6 @@ const tooltipBase = {
 
 // ─── Colour maps ──────────────────────────────────────────────────────────────
 
-const TEAM_HEX: Record<string, string> = {
-  blue: "#3b82f6",
-  orange: "#f97316",
-  green: "#22c55e",
-  yellow: "#eab308",
-  purple: "#a855f7",
-  red: "#ef4444",
-  pink: "#ec4899",
-  teal: "#14b8a6",
-  indigo: "#6366f1",
-  cyan: "#06b6d4",
-};
 
 /** Light tint for card backgrounds – 10 % opacity of the team colour */
 const TEAM_BG: Record<string, string> = {
@@ -70,10 +59,6 @@ const TEAM_BG: Record<string, string> = {
   cyan: "rgba(6,182,212,0.10)",
 };
 
-function teamHex(color: string | null | undefined): string {
-  if (!color) return "#9ca3af";
-  return TEAM_HEX[color] ?? color;
-}
 
 function teamBg(color: string | null | undefined): string {
   if (!color) return "transparent";

@@ -53,6 +53,7 @@ import { PORTAL_ACTIONS } from "./types";
 import { ActivityLogModal } from "@/components/modals";
 import { PortalEntryAuditTrailModal } from "@/components/modals/portal-entry-audit-trail-modal";
 import { PortalReportModal } from "@/components/modals/portal-report-modal";
+import { isLight } from "@/lib/option-color";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -88,13 +89,6 @@ function formatClaimantName(raw: string | null | undefined): string {
   return raw;
 }
 
-function isLight(hex: string): boolean {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 128;
-}
 
 function specStyle(color: string | null | undefined): React.CSSProperties {
   if (!color) return {};
