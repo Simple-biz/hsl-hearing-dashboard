@@ -9,7 +9,7 @@ import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
-import { checkBatchSize } from "@/lib/import-parse";
+import { planBatches, sendBatches, isTooBig, utf8Bytes } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -639,16 +639,19 @@ export function ImportClient({ userRole }: { userRole: string }) {
         });
       }
 
-      // As few requests as fit Vercel's size limit ([HSLD-13-ST50]).
-      const BATCH_SIZE = checkBatchSize(sheet.rows);
+      // As few requests as fit Vercel's size limits ([HSLD-13-ST58]).
+      const batches = planBatches(
+        sheet.rows.map((r, j) => utf8Bytes(r) + utf8Bytes(crossSheetLookups[j])),
+      );
+      let checked = 0;
       const allNew: DuplicateResult[] = [];
       const allDup: DuplicateResult[] = [];
       const allSkip: DuplicateResult[] = [];
       const allResched: DuplicateResult[] = [];
       const allFieldChanges: Record<string, number> = {};
 
-      for (let i = 0; i < sheet.rows.length; i += BATCH_SIZE) {
-        const batchRows = sheet.rows.slice(i, i + BATCH_SIZE);
+      await sendBatches(batches, async (i, end) => {
+        const batchRows = sheet.rows.slice(i, end);
         // Build cross-sheet lookups for this batch (re-index to batch-local indices)
         const batchLookups: Record<number, Record<string, string>> = {};
         for (let j = 0; j < batchRows.length; j++) {
@@ -668,6 +671,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
             rowOffset: i, // server uses this to compute correct row numbers
           }),
         });
+        if (await isTooBig(res)) return false;
         const result = await res.json();
         if (result.success) {
           allNew.push(...result.new_records);
@@ -684,17 +688,16 @@ export function ImportClient({ userRole }: { userRole: string }) {
           }
         } else {
           toast(
-            `Batch ${Math.floor(i / BATCH_SIZE) + 1} failed: ${result.message || "Unknown error"}`,
+            `Rows ${i + 2} to ${end + 1} failed: ${result.message || "Unknown error"}`,
           );
         }
 
+        checked += batchRows.length;
         setCheckProgress(
-          Math.min(
-            100,
-            Math.round(((i + batchRows.length) / sheet.rows.length) * 100),
-          ),
+          Math.min(100, Math.round((checked / sheet.rows.length) * 100)),
         );
-      }
+        return true;
+      });
 
       setCheckResult({
         newRecords: allNew,

@@ -9,7 +9,14 @@ import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
-import { checkBatchSize } from "@/lib/import-parse";
+import {
+  planBatches,
+  sendBatches,
+  isTooBig,
+  utf8Bytes,
+  commentsForRows,
+  commentBytesByRow,
+} from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -495,16 +502,19 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
 
     try {
       const sheet = currentSheet;
-      // Every request also carries all comments ([HSLD-13-ST50]).
-      const BATCH_SIZE = checkBatchSize(
-        sheet.rows,
-        3_000_000 - JSON.stringify(sheet.comments || {}).length,
+      // As few requests as fit Vercel's size limits; each carries only its
+      // own rows' comments ([HSLD-13-ST58]).
+      const comments = sheet.comments || {};
+      const commentBytes = commentBytesByRow(comments);
+      const batches = planBatches(
+        sheet.rows.map((r, j) => utf8Bytes(r) + (commentBytes[j] ?? 0)),
       );
+      let compared = 0;
       const allMatched: CompareRecord[] = [];
       const allUnmatchedSheet: CompareResult["unmatched_sheet"] = [];
 
-      for (let i = 0; i < sheet.rows.length; i += BATCH_SIZE) {
-        const batchRows = sheet.rows.slice(i, i + BATCH_SIZE);
+      await sendBatches(batches, async (i, end) => {
+        const batchRows = sheet.rows.slice(i, end);
 
         const res = await fetch("/api/import/check-duplicates", {
           method: "POST",
@@ -513,12 +523,13 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
             mapping,
             headers: sheet.headers,
             rows: batchRows,
-            comments: sheet.comments || {},
+            comments: commentsForRows(comments, i, end),
             crossSheetLookups: {},
             rowOffset: i,
             compare_fields_mode: true, // signal the API to return full field diffs
           }),
         });
+        if (await isTooBig(res)) return false;
         const result = await res.json();
 
         if (result.success) {
@@ -550,17 +561,16 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
           }
         } else {
           toast(
-            `Batch ${Math.floor(i / BATCH_SIZE) + 1} failed: ${result.message || "Unknown error"}`,
+            `Rows ${i + 2} to ${end + 1} failed: ${result.message || "Unknown error"}`,
           );
         }
 
+        compared += batchRows.length;
         setCompareProgress(
-          Math.min(
-            100,
-            Math.round(((i + batchRows.length) / sheet.rows.length) * 100),
-          ),
+          Math.min(100, Math.round((compared / sheet.rows.length) * 100)),
         );
-      }
+        return true;
+      });
 
       // Fetch DB records not in sheet
       const dbRes = await fetch("/api/import/check-duplicates", {
