@@ -1020,7 +1020,17 @@ export function ImportClient({ userRole }: { userRole: string }) {
 
     const records = checkResult.duplicateRecords
       .filter((r) => r.has_changes)
-      .map((r) => ({ ...r, data: currentSheet!.rows[r.rowIndex] }));
+      // The route reads only the new side of each diff; the old side can be a
+      // hearing's whole notes history. [HSLD-03-PR19]
+      .map((r) => ({
+        ...r,
+        data: currentSheet!.rows[r.rowIndex],
+        field_diffs: r.field_diffs
+          ? Object.fromEntries(
+              Object.entries(r.field_diffs).map(([k, d]) => [k, { old: "", new: d.new }]),
+            )
+          : undefined,
+      }));
     const BATCH = 250;
     let updated = 0;
     const errors: string[] = [];
@@ -1036,7 +1046,6 @@ export function ImportClient({ userRole }: { userRole: string }) {
             mapping,
             headers: currentSheet!.headers,
             hyperlinks: currentSheet!.hyperlinks || {},
-            comments: currentSheet!.comments || {},
             preserveExisting,
           }),
         });
