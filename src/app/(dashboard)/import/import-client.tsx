@@ -9,7 +9,13 @@ import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
-import { planBatches, sendBatches, isTooBig, utf8Bytes } from "@/lib/import-parse";
+import {
+  planBatches,
+  sendBatches,
+  isTooBig,
+  utf8Bytes,
+  splitRepeats,
+} from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -699,15 +705,22 @@ export function ImportClient({ userRole }: { userRole: string }) {
         return true;
       });
 
+      // The route drops a repeated row only within one request. [HSLD-13-ST58]
+      const { kept: newRecords, repeats } = splitRepeats(allNew);
+      allSkip.push(...repeats);
+
       setCheckResult({
-        newRecords: allNew,
+        newRecords,
         duplicateRecords: allDup,
         skippedRecords: allSkip,
         rescheduledRecords: allResched,
       });
       setFieldChangeSummary(allFieldChanges);
     } catch (e) {
-      toast("Error checking duplicates");
+      toast(
+        "Error checking duplicates: " +
+          (e instanceof Error ? e.message : "Unknown error"),
+      );
       console.error(e);
     }
     setChecking(false);

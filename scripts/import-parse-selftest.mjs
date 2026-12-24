@@ -58,9 +58,28 @@ assert.deepEqual(Object.keys(commentBytesByRow(cm)).map(Number).sort((x, y) => x
 // Split on refusal: anything over 3 rows is "too big"
 const sent = [];
 await sendBatches([[0, 10]], async (a, b) => { if (b - a > 3) return false; sent.push([a, b]); return true; });
-assert.deepEqual(sent.flat().filter((_, k) => k % 2 === 0).length, sent.length);
+for (let k = 0; k < sent.length; k++) {                                  // each sent range fits, and they join end to start
+  assert.ok(sent[k][1] - sent[k][0] <= 3);
+  if (k > 0) assert.equal(sent[k][0], sent[k - 1][1]);
+}
 assert.equal(sent.reduce((n, [a, b]) => n + b - a, 0), 10);              // every row sent exactly once
 assert.deepEqual(sent.map(([a]) => a), [...sent.map(([a]) => a)].sort((x, y) => x - y)); // in order
 await assert.rejects(sendBatches([[0, 2]], async () => false), /Row 2 is too large/);
+// A 504 timeout counts as "split and retry"; a JSON error does not
+assert.equal(await lib.isTooBig(new Response("", { status: 504 })), true);
+assert.equal(await lib.isTooBig(new Response("FUNCTION_RESPONSE_PAYLOAD_TOO_LARGE", { status: 500 })), true);
+assert.equal(await lib.isTooBig(new Response('{"success":false}', { status: 500 })), false);
+assert.equal(await lib.isTooBig(new Response("{}", { status: 200 })), false);
+
+// Repeats across batches: first kept, later ones skipped with the first row named
+const recs = [
+  { row: 2, claimant: "Ann Lee", ssn: "0042", hearing_date: "2027-03-05" },
+  { row: 3, claimant: "Bo Cruz", ssn: null, hearing_date: "2027-03-05" },
+  { row: 4002, claimant: "ANN LEE", ssn: "0042", hearing_date: "2027-03-05" },
+  { row: 4003, claimant: "Ann Lee", ssn: "0042", hearing_date: "2027-03-06" },
+];
+const { kept, repeats } = lib.splitRepeats(recs);
+assert.deepEqual(kept.map((r) => r.row), [2, 3, 4003]);
+assert.deepEqual(repeats.map((r) => [r.row, r.reason]), [[4002, "Repeats row 2 of this file"]]);
 
 console.log("import-parse self-test passed");

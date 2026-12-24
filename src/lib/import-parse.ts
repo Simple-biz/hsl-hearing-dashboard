@@ -131,9 +131,10 @@ export function commentBytesByRow(
   return out;
 }
 
-/** True when Vercel refused the request or the reply as too large. */
+/** True when Vercel refused the request or the reply as too large, or the
+ *  batch ran out of time (504): either way a smaller batch should get through. */
 export async function isTooBig(res: Response): Promise<boolean> {
-  if (res.status === 413) return true;
+  if (res.status === 413 || res.status === 504) return true;
   if (res.ok) return false;
   return (await res.clone().text()).includes("PAYLOAD_TOO_LARGE");
 }
@@ -153,4 +154,24 @@ export async function sendBatches(
     await run(mid, end);
   };
   for (const [start, end] of batches) await run(start, end);
+}
+
+/** New rows that repeat an earlier new row (same claimant, SSN and date, the
+ *  route's in-file key) in another batch: the route only sees repeats within
+ *  one request. Keeps the first; returns the rest with a reason. */
+export function splitRepeats<
+  T extends { claimant: string; ssn: string | null; hearing_date: string; row: number },
+>(records: T[]): { kept: T[]; repeats: (T & { reason: string })[] } {
+  const firstRow = new Map<string, number>();
+  const kept: T[] = [];
+  const repeats: (T & { reason: string })[] = [];
+  for (const r of records) {
+    const key = `${r.claimant}|${r.ssn ?? ""}|${r.hearing_date}`.toLowerCase();
+    const first = firstRow.get(key);
+    if (first === undefined) {
+      firstRow.set(key, r.row);
+      kept.push(r);
+    } else repeats.push({ ...r, reason: `Repeats row ${first} of this file` });
+  }
+  return { kept, repeats };
 }
