@@ -837,7 +837,11 @@ export async function updateHearing(
   // incoming "YYYY-MM-DD", so compare the date text. [HSLD-13-ST51]
   const oldDeadline =
     oldValue instanceof Date ? ymdLocal(oldValue) : String(oldValue ?? "").slice(0, 10);
-  if (field === "post_hrg_deadline" && oldDeadline !== String(value ?? "")) {
+  // Nothing changed: no write and no "changed" log line. [HSLD-13-ST56]
+  if (field === "post_hrg_deadline" && oldDeadline === String(value ?? "")) {
+    return { ok: true };
+  }
+  if (field === "post_hrg_deadline") {
     let changedBy = "Unknown";
     try {
       const { requireAuth } = await import("@/lib/session");
@@ -846,17 +850,37 @@ export async function updateHearing(
     } catch {
       /* fallback to Unknown */
     }
-    await db.query(
-      `UPDATE hearings SET post_hrg_deadline = $1, post_hrg_deadline_prev = $2, post_hrg_deadline_changed_by = $3 WHERE id = $4`,
-      [value, oldValue || null, changedBy, hearingId],
+    // One locked statement, as cascadePhdField does, so two saves at the same
+    // moment add one history row: the second waits and sees no change. [HSLD-13-ST56]
+    const { rows: dl } = await db.query(
+      `WITH old AS (
+         SELECT post_hrg_deadline AS d FROM hearings WHERE id = $2 FOR UPDATE
+       ),
+       upd AS (
+         UPDATE hearings h
+            SET post_hrg_deadline = NULLIF($1, '')::date,
+                post_hrg_deadline_prev = CASE
+                  WHEN o.d IS DISTINCT FROM NULLIF($1, '')::date THEN o.d
+                  ELSE h.post_hrg_deadline_prev END,
+                post_hrg_deadline_changed_by = CASE
+                  WHEN o.d IS DISTINCT FROM NULLIF($1, '')::date THEN $3
+                  ELSE h.post_hrg_deadline_changed_by END
+           FROM old o
+          WHERE h.id = $2
+         RETURNING h.id
+       ),
+       hist AS (
+         INSERT INTO post_hrg_deadline_history (hearing_id, deadline, set_by)
+         SELECT $2, NULLIF($1, '')::date, $3
+          WHERE NULLIF($1, '') IS NOT NULL
+            AND (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date
+            AND EXISTS (SELECT 1 FROM upd)
+       )
+       SELECT EXISTS (SELECT 1 FROM upd)
+              AND (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date AS changed`,
+      [value ?? null, hearingId, changedBy],
     );
-    if (value) {
-      await db.query(
-        `INSERT INTO post_hrg_deadline_history (hearing_id, deadline, set_by)
-         VALUES ($1, $2::date, $3)`,
-        [hearingId, value, changedBy],
-      );
-    }
+    if (!dl[0]?.changed) return { ok: true };
   } else if (CHECKBOX_STAMP_FIELDS.has(field)) {
     // Workflow checkbox — also stamp/clear the matching `_at` column so the
     // dashboard can show the completion date under the checkbox (mirrors
@@ -867,6 +891,12 @@ export async function updateHearing(
               ${field}_at = CASE WHEN $1 THEN NOW() ELSE NULL END
         WHERE id = $2`,
       [value, hearingId],
+    );
+  } else if (field === "assigned_rep_id" && !value) {
+    // Clear the assignment time too, as both bulk unassign paths do. [HSLD-13-ST57]
+    await db.query(
+      `UPDATE hearings SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE id = $1`,
+      [hearingId],
     );
   } else {
     // Perform the standard update
