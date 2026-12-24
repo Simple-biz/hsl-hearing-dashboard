@@ -1715,6 +1715,8 @@ const ACTIONS_BY_CATEGORY: Record<PostHrgActivityCategory, string[]> = {
     "post_hrg_dev_acknowledged",
     "post_hrg_dev_reopened",
     "post_hrg_dev_phstatus_synced",
+    // Written when a decision auto-closes records (actions.tsx). [HSLD-13-ST52]
+    "post_hrg_dev_status_synced",
     "post_hrg_dev_cascade",
   ],
   created: [
@@ -1727,6 +1729,8 @@ const ACTIONS_BY_CATEGORY: Record<PostHrgActivityCategory, string[]> = {
     "post_hrg_dev_field_updated",
     "post_hrg_dev_reopened",
     "post_hrg_dev_phstatus_synced",
+    // Written when a decision auto-closes records (actions.tsx). [HSLD-13-ST52]
+    "post_hrg_dev_status_synced",
     "post_hrg_dev_cascade",
   ],
   notes: ["post_hrg_dev_note_added", "post_hrg_dev_note_deleted"],

@@ -2131,6 +2131,8 @@ export function PatientPortalClient(data: PortalPageData) {
         provider={notesState.provider}
         canEdit={data.permissions.canEdit}
         onClose={() => setNotesState((p) => ({ ...p, open: false }))}
+        // Refresh so the row's note count shows the new note. [HSLD-13-ST52]
+        onNoteAdded={() => load(filters)}
       />
 
       {showActivity && (

@@ -22,10 +22,10 @@
  * name, SSN digit, id or URL.
  */
 import assert from "node:assert/strict";
-
-/** Lowercase letter tokens, order ignored: "Smith, John A." === "john a smith". */
-export const nameKey = (s) =>
-  (s || "").toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+// The sync's own name rule, which drops "(Rescheduled)" and other suffixes, so
+// the backfill matches the same hearings the POC sync auto-links. [HSLD-13-ST52]
+import { nameKey } from "../src/lib/casewell-check.ts";
+export { nameKey };
 const ssnKey = (s) => {
   const d = (s || "").trim();
   return /^\d{1,4}$/.test(d) && Number(d) > 0 ? d.padStart(4, "0") : null;
@@ -83,10 +83,11 @@ function selfTest() {
     { id: 15, claimant: "Nobody", ssn_last_4: "9999", legacy: 999 },      // no match
     { id: 16, claimant: "Ana Cruz", ssn_last_4: "", legacy: null },       // no ssn4: no match
     { id: 17, claimant: "Renamed Person", ssn_last_4: "1234", legacy: 100 }, // chronicle, name finds nothing: linked
+    { id: 18, claimant: "Ana Cruz (Rescheduled)", ssn_last_4: "0042", legacy: null }, // suffix ignored, as the sync does [HSLD-13-ST52]
   ];
   const { links, tally } = planLinks(clients, rows);
-  assert.deepEqual(links, [[10, 1], [11, 2], [12, 3], [17, 1]]);
-  assert.deepEqual(tally, { rows: 8, chronicle: 2, name_ssn4: 2, conflict: 1, ambiguous: 1, no_match: 2 });
+  assert.deepEqual(links, [[10, 1], [11, 2], [12, 3], [17, 1], [18, 3]]);
+  assert.deepEqual(tally, { rows: 9, chronicle: 2, name_ssn4: 3, conflict: 1, ambiguous: 1, no_match: 2 });
   console.log("self-test passed");
 }
 
