@@ -23,6 +23,7 @@ import type {
   MrTeam,
   HearingFilters,
 } from "@/app/(dashboard)/medical-records/action";
+import { teamHex, isLight } from "@/lib/option-color";
 
 interface Props {
   open: boolean;
@@ -36,13 +37,10 @@ interface Props {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-const TEAM_HEX: Record<string, string> = {
-  blue: "#3b82f6", orange: "#f97316", green: "#22c55e",
-  yellow: "#eab308", purple: "#a855f7", red: "#ef4444",
-};
 function teamBg(color: string | null | undefined) {
   if (!color) return { backgroundColor: "#9ca3af", color: "#fff" };
-  return { backgroundColor: TEAM_HEX[color] ?? color, color: "#fff" };
+  const bg = teamHex(color);
+  return { backgroundColor: bg, color: isLight(bg) ? "#1f2937" : "#fff" };
 }
 
 const MR_STATUS_CLS: Record<string, string> = {

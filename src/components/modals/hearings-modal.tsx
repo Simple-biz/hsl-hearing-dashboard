@@ -18,7 +18,7 @@ import {
   FileText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { optionColorStyle } from "@/lib/option-color";
+import { optionColorStyle, teamHex } from "@/lib/option-color";
 import { ClaimantCopyButton } from "@/components/ui/claimant-copy-button";
 import { ModalShell } from "@/components/modals/modal-shell";
 import { PostHrgReviewModal } from "@/components/modals/post-hrg-review-modal";
@@ -66,23 +66,7 @@ function fmtTime(raw: string | null | undefined): string {
   return `${h12}:${m} ${period}`;
 }
 
-const TEAM_COLOUR_MAP: Record<string, string> = {
-  blue: "#3b82f6",
-  orange: "#f97316",
-  green: "#22c55e",
-  yellow: "#eab308",
-  purple: "#a855f7",
-  red: "#ef4444",
-  pink: "#ec4899",
-  teal: "#14b8a6",
-  indigo: "#6366f1",
-  cyan: "#06b6d4",
-};
 
-function teamHex(color: string | null): string {
-  if (!color) return "#9ca3af";
-  return TEAM_COLOUR_MAP[color] ?? color;
-}
 
 // Theme-safe status badge classes
 const MR_STATUS_COLOURS: Record<string, string> = {

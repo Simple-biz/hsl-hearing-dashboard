@@ -110,6 +110,7 @@ import type {
   DashboardStats,
 } from "./actions";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
+import { isLight } from "@/lib/option-color";
 
 // ── Types ──
 interface HearingFilters {
@@ -446,13 +447,9 @@ function buildOptionHexColors(
     if (o.option_type !== optionType || !o.option_color) continue;
     const hex = o.option_color.replace("#", "");
     if (!/^[0-9a-fA-F]{6}$/.test(hex)) continue;
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
     map[o.option_value] = {
       bg: `#${hex}`,
-      color: isLight ? "#1f2937" : "#ffffff",
+      color: isLight(hex) ? "#1f2937" : "#ffffff",
     };
   }
   return map;
@@ -2412,13 +2409,9 @@ const HearingTable = memo(function HearingTable({
     if (o.option_color) {
       // Determine text color based on brightness
       const hex = o.option_color.replace("#", "");
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-      const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
       postHrgDevHexColors[o.option_value] = {
         bg: o.option_color,
-        color: isLight ? "#1f2937" : "#ffffff",
+        color: isLight(hex) ? "#1f2937" : "#ffffff",
       };
     }
   }
@@ -2446,13 +2439,9 @@ const HearingTable = memo(function HearingTable({
     const c = d.bg_color;
     if (c && /^#?[0-9a-fA-F]{6}$/.test(c)) {
       const hex = c.replace("#", "");
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-      const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
       docsAssigneeHexColors[d.name] = {
         bg: c.startsWith("#") ? c : `#${c}`,
-        color: isLight ? "#1f2937" : "#ffffff",
+        color: isLight(hex) ? "#1f2937" : "#ffffff",
       };
     }
   }

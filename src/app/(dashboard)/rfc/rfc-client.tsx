@@ -31,6 +31,7 @@ import type {
 } from "./action";
 import { ActivityLogModal, RfcCommentModal } from "@/components/modals";
 import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
+import { teamHex, isLight } from "@/lib/option-color";
 
 // ─── Filter constants ─────────────────────────────────────────────────────────
 // Static Month options (Jan–Dec). Shared by both filter bars in this file.
@@ -55,31 +56,12 @@ function deriveAvailableYears(
 
 // ─── Color helpers ────────────────────────────────────────────────────────────
 
-function isLight(hex: string): boolean {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 128;
-}
 
 function colorStyle(bg: string | null | undefined): React.CSSProperties {
   if (!bg) return {};
   return { backgroundColor: bg, color: isLight(bg) ? "#1f2937" : "#ffffff" };
 }
 
-function teamHex(color: string | null | undefined): string {
-  const MAP: Record<string, string> = {
-    blue: "#3b82f6",
-    orange: "#f97316",
-    green: "#22c55e",
-    yellow: "#eab308",
-    purple: "#a855f7",
-    red: "#ef4444",
-  };
-  if (!color) return "#9ca3af";
-  return MAP[color] ?? color;
-}
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 
