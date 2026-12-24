@@ -4,6 +4,9 @@
 -- again added a history row each time. Delete a row only when its deadline
 -- equals the row just before it for the same hearing, so the first time each
 -- date was set is kept. Nothing references these rows.
+-- Accepted in [HSLD-03-PR13]: clearing a deadline writes no history row, so
+-- a date set again after a clear also counts as a repeat and its row goes.
+-- The date stays right; only who re-set it is lost.
 DELETE FROM post_hrg_deadline_history d
 USING (
   SELECT id, deadline,
