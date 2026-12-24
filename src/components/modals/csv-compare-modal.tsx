@@ -986,7 +986,7 @@ export function CsvCompareModal({
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Upload a Chronicle CSV export to compare against{" "}
-                    {dbCount?.toLocaleString() ?? "..."} records in{" "}
+                    {dbCount !== null && `${dbCount.toLocaleString()} records in `}
                     {compareTarget === "hearings"
                       ? "Hearings (main)"
                       : "Raw Hearings"}

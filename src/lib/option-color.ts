@@ -35,7 +35,7 @@ export function teamHex(
   fallback = "#9ca3af",
 ): string {
   if (!color) return fallback;
-  if (TEAM_HEX[color]) return TEAM_HEX[color];
+  if (Object.hasOwn(TEAM_HEX, color)) return TEAM_HEX[color];
   if (/^[0-9a-fA-F]{6}$/.test(color)) return `#${color}`;
   return color;
 }
