@@ -890,6 +890,17 @@ export async function updateHearing(
       `UPDATE hearings SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE id = $1`,
       [hearingId],
     );
+  } else if (field === "assigned_rep_id") {
+    // A hand assign stamps the time as auto-assign does, so it counts in
+    // "Assigned Today" and Rep Stats; re-saving the same rep keeps it. [HSLD-13-ST59]
+    await db.query(
+      `UPDATE hearings
+          SET assignment_timestamp = CASE WHEN assigned_rep_id IS DISTINCT FROM $1::int
+                                          THEN NOW() ELSE assignment_timestamp END,
+              assigned_rep_id = $1::int
+        WHERE id = $2`,
+      [value, hearingId],
+    );
   } else {
     // Perform the standard update
     await db.query(`UPDATE hearings SET ${field} = $1 WHERE id = $2`, [
