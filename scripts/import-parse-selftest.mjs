@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 const lib = await import(pathToFileURL(path.resolve("src/lib/import-parse.ts")).href);
-const { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor } = lib;
+const { formatSSN, parseDate, parseTime, parseBool, assignmentStatusFor, planBatches, commentsForRows, commentBytesByRow, sendBatches, utf8Bytes } = lib;
 
 // SSN: real digits; only a digits-only cell gets its lost leading zeros back
 assert.equal(formatSSN("1234"), "1234");
@@ -39,5 +39,47 @@ for (const v of ["0", "no", "", "n", "false"]) assert.equal(parseBool(v), false,
 for (const v of ["Withdrawal", "withdrawn", "WD", "WD - No Contact", "Withdrawal - SGA"]) assert.equal(assignmentStatusFor(v), "withdrawal", v);
 for (const v of ["WD - Never Assigned", "never assigned", "wd_never_assigned"]) assert.equal(assignmentStatusFor(v), "wd_never_assigned", v);
 for (const v of ["Jane Smith", "", "WDX"]) assert.equal(assignmentStatusFor(v), null, v);
+
+// Batches ([HSLD-13-ST58]): each row's own size counts, so a wide stretch splits early
+const sizes = [...Array(4000).fill(100), ...Array(4000).fill(1200)];
+const plan = planBatches(sizes);
+for (const [a, b] of plan) assert.ok(sizes.slice(a, b).reduce((x, y) => x + y, 0) <= 3_000_000 && b - a <= 6000);
+assert.equal(plan[plan.length - 1][1], 8000);
+assert.deepEqual(planBatches(Array(5613).fill(350)), [[0, 5613]]);      // a usual import: one request
+assert.deepEqual(planBatches(Array(7000).fill(10)), [[0, 6000], [6000, 7000]]);
+assert.deepEqual(planBatches([5_000_000, 10]), [[0, 1], [1, 2]]);       // an oversize row still goes alone
+assert.deepEqual(planBatches([]), []);
+assert.equal(utf8Bytes("é"), 4);                                         // bytes, not characters
+// Comments: only the batch's rows (data row i is sheet row i + 2)
+const cm = { B2: "a", C3: "b", B4: "c", AA9: "d" };
+assert.deepEqual(commentsForRows(cm, 1, 3), { C3: "b", B4: "c" });
+assert.deepEqual(commentsForRows(cm, 7, 8), { AA9: "d" });
+assert.deepEqual(Object.keys(commentBytesByRow(cm)).map(Number).sort((x, y) => x - y), [0, 1, 2, 7]);
+// Split on refusal: anything over 3 rows is "too big"
+const sent = [];
+await sendBatches([[0, 10]], async (a, b) => { if (b - a > 3) return false; sent.push([a, b]); return true; });
+for (let k = 0; k < sent.length; k++) {                                  // each sent range fits, and they join end to start
+  assert.ok(sent[k][1] - sent[k][0] <= 3);
+  if (k > 0) assert.equal(sent[k][0], sent[k - 1][1]);
+}
+assert.equal(sent.reduce((n, [a, b]) => n + b - a, 0), 10);              // every row sent exactly once
+assert.deepEqual(sent.map(([a]) => a), [...sent.map(([a]) => a)].sort((x, y) => x - y)); // in order
+await assert.rejects(sendBatches([[0, 2]], async () => false), /Row 2 is too large/);
+// A 504 timeout counts as "split and retry"; a JSON error does not
+assert.equal(await lib.isTooBig(new Response("", { status: 504 })), true);
+assert.equal(await lib.isTooBig(new Response("FUNCTION_RESPONSE_PAYLOAD_TOO_LARGE", { status: 500 })), true);
+assert.equal(await lib.isTooBig(new Response('{"success":false}', { status: 500 })), false);
+assert.equal(await lib.isTooBig(new Response("{}", { status: 200 })), false);
+
+// Repeats across batches: first kept, later ones skipped with the first row named
+const recs = [
+  { row: 2, claimant: "Ann Lee", ssn: "0042", hearing_date: "2027-03-05" },
+  { row: 3, claimant: "Bo Cruz", ssn: null, hearing_date: "2027-03-05" },
+  { row: 4002, claimant: "ANN LEE", ssn: "0042", hearing_date: "2027-03-05" },
+  { row: 4003, claimant: "Ann Lee", ssn: "0042", hearing_date: "2027-03-06" },
+];
+const { kept, repeats } = lib.splitRepeats(recs);
+assert.deepEqual(kept.map((r) => r.row), [2, 3, 4003]);
+assert.deepEqual(repeats.map((r) => [r.row, r.reason]), [[4002, "Repeats row 2 of this file"]]);
 
 console.log("import-parse self-test passed");

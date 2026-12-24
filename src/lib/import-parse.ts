@@ -66,3 +66,112 @@ export function assignmentStatusFor(raw: unknown): "withdrawal" | "wd_never_assi
     return "withdrawal";
   return null;
 }
+
+// [HSLD-13-ST58] Batches for /api/import/check-duplicates. Vercel refuses a
+// request or a reply over 4.5 MB, and each request reloads both hearing
+// tables, so send as few as fit. Each row counts its own UTF-8 size (with its
+// lookups or comments) against a 3 MB request budget; the row cap keeps a
+// typical reply small, and a batch Vercel still refuses (a reply full of
+// stored Post-HRG notes) is split in half and sent again.
+
+/** UTF-8 size of a value as it goes into the request JSON. */
+export function utf8Bytes(v: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(v ?? null)).length;
+}
+
+/** [start, end) row ranges, each within the byte budget and the row cap. */
+export function planBatches(
+  rowBytes: number[],
+  budget = 3_000_000,
+  maxRows = 6000,
+): [number, number][] {
+  const out: [number, number][] = [];
+  let start = 0;
+  let bytes = 0;
+  for (let i = 0; i < rowBytes.length; i++) {
+    if (i > start && (bytes + rowBytes[i] > budget || i - start >= maxRows)) {
+      out.push([start, i]);
+      start = i;
+      bytes = 0;
+    }
+    bytes += rowBytes[i];
+  }
+  if (rowBytes.length > start) out.push([start, rowBytes.length]);
+  return out;
+}
+
+/** Sheet row number of a cell ref ("B12" -> 12); data row i is sheet row i + 2. */
+function refRow(ref: string): number {
+  return Number(ref.replace(/^[A-Za-z]+/, ""));
+}
+
+/** Comments for data rows [start, end) only, keyed as the route reads them. */
+export function commentsForRows(
+  comments: Record<string, string>,
+  start: number,
+  end: number,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [ref, text] of Object.entries(comments)) {
+    const n = refRow(ref);
+    if (n >= start + 2 && n <= end + 1) out[ref] = text;
+  }
+  return out;
+}
+
+/** Bytes of comments per data row index, for planBatches. */
+export function commentBytesByRow(
+  comments: Record<string, string>,
+): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const [ref, text] of Object.entries(comments)) {
+    const i = refRow(ref) - 2;
+    out[i] = (out[i] ?? 0) + utf8Bytes(ref) + utf8Bytes(text) + 2;
+  }
+  return out;
+}
+
+/** True when Vercel refused the request or the reply as too large, or the
+ *  batch ran out of time (504): either way a smaller batch should get through. */
+export async function isTooBig(res: Response): Promise<boolean> {
+  if (res.status === 413 || res.status === 504) return true;
+  if (res.ok) return false;
+  return (await res.clone().text()).includes("PAYLOAD_TOO_LARGE");
+}
+
+/** Sends each batch; `send` returns false when the batch was too large, and
+ *  that batch is split in half and sent again, down to one row. */
+export async function sendBatches(
+  batches: [number, number][],
+  send: (start: number, end: number) => Promise<boolean>,
+): Promise<void> {
+  const run = async (start: number, end: number): Promise<void> => {
+    if (await send(start, end)) return;
+    if (end - start <= 1)
+      throw new Error(`Row ${start + 2} is too large to check`);
+    const mid = start + Math.floor((end - start) / 2);
+    await run(start, mid);
+    await run(mid, end);
+  };
+  for (const [start, end] of batches) await run(start, end);
+}
+
+/** New rows that repeat an earlier new row (same claimant, SSN and date, the
+ *  route's in-file key) in another batch: the route only sees repeats within
+ *  one request. Keeps the first; returns the rest with a reason. */
+export function splitRepeats<
+  T extends { claimant: string; ssn: string | null; hearing_date: string; row: number },
+>(records: T[]): { kept: T[]; repeats: (T & { reason: string })[] } {
+  const firstRow = new Map<string, number>();
+  const kept: T[] = [];
+  const repeats: (T & { reason: string })[] = [];
+  for (const r of records) {
+    const key = `${r.claimant}|${r.ssn ?? ""}|${r.hearing_date}`.toLowerCase();
+    const first = firstRow.get(key);
+    if (first === undefined) {
+      firstRow.set(key, r.row);
+      kept.push(r);
+    } else repeats.push({ ...r, reason: `Repeats row ${first} of this file` });
+  }
+  return { kept, repeats };
+}
