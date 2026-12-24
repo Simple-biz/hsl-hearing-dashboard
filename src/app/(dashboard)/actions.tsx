@@ -2,7 +2,9 @@
 
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
+import { HEARING_CHECKBOX_FIELDS, isHearingCheckboxField } from "@/lib/hearing-checkboxes";
 import { requireHearingAccess } from "@/lib/action-guards";
+import { excludeWithdrawnSql } from "@/lib/hearing-filters";
 import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
 export interface HearingRow {
@@ -170,29 +172,42 @@ async function requireActivityLogAccess(): Promise<string[] | null> {
 }
 
 
+// [HSLD-13-ST44] The rep filter, once: a rep sees only their own hearings,
+// withdrawn ones hidden. undefined = not a rep (no filter); null = a rep with
+// no active representatives row (sees nothing); else the rep's id.
+async function repIdForScope(
+  userRole?: string,
+  userEmail?: string,
+): Promise<number | null | undefined> {
+  if (userRole !== "rep" || !userEmail) return undefined;
+  const { rows } = await db.query(
+    "SELECT id FROM representatives WHERE email = $1 AND is_active = true LIMIT 1",
+    [userEmail],
+  );
+  return rows.length > 0 ? Number(rows[0].id) : null;
+}
+function repWhereSql(repId: number | undefined): string {
+  return repId === undefined
+    ? ""
+    : ` WHERE h.assigned_rep_id = ${repId} AND ${excludeWithdrawnSql("h")}`;
+}
+
 export async function fetchDashboardStats(
   userRole?: string,
   userEmail?: string,
 ): Promise<DashboardStats> {
   ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
-  let repFilter = "";
-  if (userRole === "rep" && userEmail) {
-    const { rows: repRows } = await db.query(
-      "SELECT id FROM representatives WHERE email = $1 AND is_active = true LIMIT 1",
-      [userEmail],
-    );
-    if (repRows.length > 0) {
-      repFilter = ` WHERE h.assigned_rep_id = ${repRows[0].id} AND (h.assignment_status IS NULL OR h.assignment_status NOT IN ('withdrawal', 'wd_never_assigned')) AND (h.hearing_decision_status IS NULL OR h.hearing_decision_status = '' OR h.hearing_decision_status NOT LIKE 'Withdrawal%')`;
-    } else {
-      return {
-        total: 0,
-        assigned: 0,
-        unassigned: 0,
-        wdStatus: 0,
-        next7Days: 0,
-        thisMonth: 0,
-      };
-    }
+  const repId = await repIdForScope(userRole, userEmail);
+  const repFilter = repWhereSql(repId ?? undefined);
+  if (repId === null) {
+    return {
+      total: 0,
+      assigned: 0,
+      unassigned: 0,
+      wdStatus: 0,
+      next7Days: 0,
+      thisMonth: 0,
+    };
   }
   const { rows } = await db.query(`
     SELECT
@@ -220,33 +235,26 @@ export async function fetchDashboardData(
   userEmail?: string,
 ) {
   ({ userRole, userEmail } = await sessionRepScope(userRole, userEmail));
-  let repFilter = "";
-  if (userRole === "rep" && userEmail) {
-    const { rows: repRows } = await db.query(
-      "SELECT id FROM representatives WHERE email = $1 AND is_active = true LIMIT 1",
-      [userEmail],
-    );
-    if (repRows.length > 0) {
-      repFilter = ` WHERE h.assigned_rep_id = ${repRows[0].id} AND (h.assignment_status IS NULL OR h.assignment_status NOT IN ('withdrawal', 'wd_never_assigned')) AND (h.hearing_decision_status IS NULL OR h.hearing_decision_status = '' OR h.hearing_decision_status NOT LIKE 'Withdrawal%')`;
-    } else {
-      return {
-        totalCount: 0,
-        stats: {
-          total: 0,
-          assigned: 0,
-          unassigned: 0,
-          wdStatus: 0,
-          next7Days: 0,
-          thisMonth: 0,
-        } as DashboardStats,
-        representatives: [] as RepRow[],
-        mrTeams: [] as MrTeamRow[],
-        configOptions: [] as ConfigOptionRow[],
-        repDocsAssignees: [] as RepDocsAssigneeRow[],
-        nextUnassigned: null as NextUnassignedRow | null,
-        repCounts: [] as RepWithCount[],
-      };
-    }
+  const repId = await repIdForScope(userRole, userEmail);
+  const repFilter = repWhereSql(repId ?? undefined);
+  if (repId === null) {
+    return {
+      totalCount: 0,
+      stats: {
+        total: 0,
+        assigned: 0,
+        unassigned: 0,
+        wdStatus: 0,
+        next7Days: 0,
+        thisMonth: 0,
+      } as DashboardStats,
+      representatives: [] as RepRow[],
+      mrTeams: [] as MrTeamRow[],
+      configOptions: [] as ConfigOptionRow[],
+      repDocsAssignees: [] as RepDocsAssigneeRow[],
+      nextUnassigned: null as NextUnassignedRow | null,
+      repCounts: [] as RepWithCount[],
+    };
   }
 
   const [
@@ -343,24 +351,14 @@ export async function fetchHearingsPage(
   const values: unknown[] = [];
   let idx = 1;
 
-  // Rep filter
-  if (params.userRole === "rep" && params.userEmail) {
-    const { rows } = await db.query(
-      "SELECT id FROM representatives WHERE email = $1 AND is_active = true LIMIT 1",
-      [params.userEmail],
-    );
-    if (rows.length > 0) {
-      conditions.push(`h.assigned_rep_id = $${idx}`);
-      values.push(rows[0].id);
-      idx++;
-      // Hide withdrawn hearings from rep view
-      conditions.push(
-        `(h.assignment_status IS NULL OR h.assignment_status NOT IN ('withdrawal', 'wd_never_assigned'))`,
-      );
-      conditions.push(
-        `(h.hearing_decision_status IS NULL OR h.hearing_decision_status = '' OR h.hearing_decision_status NOT LIKE 'Withdrawal%')`,
-      );
-    } else return { hearings: [], totalFiltered: 0 };
+  // Rep filter [HSLD-13-ST44]
+  const scopedRepId = await repIdForScope(params.userRole, params.userEmail);
+  if (scopedRepId === null) return { hearings: [], totalFiltered: 0 };
+  if (scopedRepId !== undefined) {
+    conditions.push(`h.assigned_rep_id = $${idx}`);
+    values.push(scopedRepId);
+    idx++;
+    conditions.push(excludeWithdrawnSql("h"));
   }
 
   // Search
@@ -694,14 +692,7 @@ export async function updateHearing(
 
   // Boolean workflow checkboxes that carry a companion `<field>_at` timestamp
   // column — toggling them stamps/clears that column (see the update below).
-  const CHECKBOX_STAMP_FIELDS = new Set([
-    "task_assigned",
-    "rep_docs_complete",
-    "fee_agreement_complete",
-    "five_day_notice",
-    "phi_sheet_complete",
-    "post_hrg_report",
-  ]);
+  const CHECKBOX_STAMP_FIELDS = new Set<string>(HEARING_CHECKBOX_FIELDS);
 
   // ── Per-user field-access gate ────────────────────────────────────────
   // Falls through to role default when no override row exists; bypasses
@@ -774,6 +765,7 @@ export async function updateHearing(
     fee_agreement_complete: "Fee Agreement",
     five_day_notice: "5-Day Notice",
     phi_sheet_complete: "PHI Sheet",
+    post_hrg_report: "Post HRG Report",
     post_hrg_review: "Post HRG Review",
     post_hrg_notes: "Post HRG Notes",
     post_hrg_deadline: "Post HRG Deadline",
@@ -1090,15 +1082,7 @@ export async function updateHearing(
       }
     }
     // Boolean fields
-    if (
-      [
-        "task_assigned",
-        "rep_docs_complete",
-        "fee_agreement_complete",
-        "five_day_notice",
-        "phi_sheet_complete",
-      ].includes(f)
-    ) {
+    if (isHearingCheckboxField(f)) {
       return v ? "checked" : "unchecked";
     }
     return String(v);

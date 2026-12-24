@@ -5,6 +5,7 @@ import { BarChart3, Loader2, X } from "lucide-react";
 import { ModalShell } from "@/components/modals/modal-shell";
 import { getTeamStats } from "@/app/(dashboard)/medical-records/action";
 import type { MonthlyTeamStat } from "@/app/(dashboard)/medical-records/action";
+import { teamHex } from "@/lib/option-color";
 
 interface Props {
   open: boolean;
@@ -14,15 +15,7 @@ interface Props {
 
 // ─── Colour helpers ───────────────────────────────────────────────────────────
 
-const TEAM_COLOUR_MAP: Record<string, string> = {
-  blue: "#3b82f6", orange: "#f97316", green: "#22c55e",
-  yellow: "#eab308", purple: "#a855f7", red: "#ef4444",
-};
 
-function teamHex(color: string | null | undefined): string {
-  if (!color) return "#9ca3af";
-  return TEAM_COLOUR_MAP[color] ?? color;
-}
 
 // ─── PeriodBlock ──────────────────────────────────────────────────────────────
 

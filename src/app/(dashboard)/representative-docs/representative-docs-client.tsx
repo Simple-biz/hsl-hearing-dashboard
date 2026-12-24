@@ -50,6 +50,7 @@ import { RepDocsChangesModal } from "@/components/modals/rep-docs-changes-modal"
 import { RepDocsDetailPanel } from "./rep-docs-detail-panel";
 import { RepDocsNotesPanel } from "./rep-docs-notes-panel";
 import { countRepDocsChangesSince } from "./actions";
+import { isLight } from "@/lib/option-color";
 
 interface Props {
   userRole: UserRole;
@@ -137,14 +138,6 @@ const CHECKER_COLUMNS: {
   { key: "checker_contact_ltr", label: "Contact Ltr", shortLabel: "Cont. Ltr" },
 ];
 
-// ── Contrast helper — dark text on light backgrounds, white on dark ──
-function isLight(hex: string): boolean {
-  const h = hex.replace("#", "");
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 128;
-}
 
 // ── Overall status config (single source of truth) ──
 const STATUS_CONFIG: {

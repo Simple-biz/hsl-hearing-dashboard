@@ -18,10 +18,10 @@ export type {
 } from "../patient-portal/types";
 
 import {
-  derivePortalPermissions,
   PORTAL_ACTIONS,
   APPROVAL_ROLES,
 } from "../patient-portal/types";
+import type { PortalPermissions } from "../patient-portal/types";
 import type {
   PortalUserRole,
   PortalEntry,
@@ -204,29 +204,23 @@ export async function getPortalPageData(): Promise<PortalPageData> {
     }),
   }));
 
-  // Layer admin per-user overrides on top of the role default permissions.
-  // Mirrors the same pattern in /rfc and the resolver in lib/field-access.ts.
-  // Override row wins; missing rows fall back to the role default already
-  // derived in derivePortalPermissions().
-  const permissions = derivePortalPermissions(role);
+  // [HSLD-13-ST43] The same rule the write checks use (requireFieldAccess).
+  const { getUserFieldOverridesPlain, resolveFieldAccess, resolveRoleDefault } =
+    await import("@/lib/field-access");
   const userId = Number(session.user.id);
-  if (userId) {
-    const { getUserFieldOverridesPlain } = await import("@/lib/field-access");
-    const overrides = await getUserFieldOverridesPlain(userId, "patient_portal");
-    if (Object.prototype.hasOwnProperty.call(overrides, "create_entry")) {
-      permissions.canCreateEntry = overrides["create_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "edit_entry")) {
-      permissions.canEditEntry = overrides["edit_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "delete_entry")) {
-      permissions.canDeleteEntry = overrides["delete_entry"] === true;
-    }
-    if (Object.prototype.hasOwnProperty.call(overrides, "assign_specialist")) {
-      permissions.canAssignSpecialist =
-        overrides["assign_specialist"] === true;
-    }
-  }
+  const overrides = userId
+    ? await getUserFieldOverridesPlain(userId, "patient_portal")
+    : {};
+  const can = (action: string) =>
+    resolveFieldAccess(role, "patient_portal", action, overrides);
+  const permissions: PortalPermissions = {
+    canEdit: resolveRoleDefault(role, "patient_portal", "edit_entry"),
+    canAssignSpecialist: can("assign_specialist"),
+    canSetApproval: (APPROVAL_ROLES as readonly string[]).includes(role),
+    canCreateEntry: can("create_entry"),
+    canEditEntry: can("edit_entry"),
+    canDeleteEntry: can("delete_entry"),
+  };
 
   return {
     stats,

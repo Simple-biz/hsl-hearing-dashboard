@@ -41,6 +41,11 @@ import {
   Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  HEARING_CHECKBOX_FIELDS,
+  isHearingCheckboxField,
+  type HearingCheckboxField,
+} from "@/lib/hearing-checkboxes";
 import { convertToEST } from "@/lib/timezone";
 import { StatCard, StatCardGrid } from "@/components/stat-card";
 import {
@@ -105,6 +110,7 @@ import type {
   DashboardStats,
 } from "./actions";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
+import { isLight } from "@/lib/option-color";
 
 // ── Types ──
 interface HearingFilters {
@@ -140,22 +146,7 @@ const EMPTY_FILTERS: HearingFilters = {
   noChronicleLink: false,
   noMyCaseLink: false,
 };
-type HearingBoolField =
-  | "task_assigned"
-  | "rep_docs_complete"
-  | "fee_agreement_complete"
-  | "five_day_notice"
-  | "phi_sheet_complete"
-  | "post_hrg_report";
-// Workflow checkboxes that carry a companion `<field>_at` completion stamp.
-const CHECKBOX_STAMP_FIELDS: string[] = [
-  "task_assigned",
-  "rep_docs_complete",
-  "fee_agreement_complete",
-  "five_day_notice",
-  "phi_sheet_complete",
-  "post_hrg_report",
-];
+type HearingBoolField = HearingCheckboxField;
 type UpdateValue = string | number | boolean | null;
 interface PostHrgNote {
   user: string;
@@ -316,6 +307,7 @@ const FIELD_LABELS: Record<string, string> = {
   fee_agreement_complete: "Fee Agreement",
   five_day_notice: "5-Day Notice",
   phi_sheet_complete: "PHI Sheet",
+  post_hrg_report: "Post HRG Report",
   post_hrg_review: "Post HRG Review",
   post_hrg_notes: "Post HRG Notes",
   post_hrg_deadline: "Post HRG Deadline",
@@ -455,13 +447,9 @@ function buildOptionHexColors(
     if (o.option_type !== optionType || !o.option_color) continue;
     const hex = o.option_color.replace("#", "");
     if (!/^[0-9a-fA-F]{6}$/.test(hex)) continue;
-    const r = parseInt(hex.slice(0, 2), 16);
-    const g = parseInt(hex.slice(2, 4), 16);
-    const b = parseInt(hex.slice(4, 6), 16);
-    const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
     map[o.option_value] = {
       bg: `#${hex}`,
-      color: isLight ? "#1f2937" : "#ffffff",
+      color: isLight(hex) ? "#1f2937" : "#ffffff",
     };
   }
   return map;
@@ -2421,13 +2409,9 @@ const HearingTable = memo(function HearingTable({
     if (o.option_color) {
       // Determine text color based on brightness
       const hex = o.option_color.replace("#", "");
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-      const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
       postHrgDevHexColors[o.option_value] = {
         bg: o.option_color,
-        color: isLight ? "#1f2937" : "#ffffff",
+        color: isLight(hex) ? "#1f2937" : "#ffffff",
       };
     }
   }
@@ -2455,13 +2439,9 @@ const HearingTable = memo(function HearingTable({
     const c = d.bg_color;
     if (c && /^#?[0-9a-fA-F]{6}$/.test(c)) {
       const hex = c.replace("#", "");
-      const r = parseInt(hex.slice(0, 2), 16);
-      const g = parseInt(hex.slice(2, 4), 16);
-      const b = parseInt(hex.slice(4, 6), 16);
-      const isLight = (r * 299 + g * 587 + b * 114) / 1000 > 128;
       docsAssigneeHexColors[d.name] = {
         bg: c.startsWith("#") ? c : `#${c}`,
-        color: isLight ? "#1f2937" : "#ffffff",
+        color: isLight(hex) ? "#1f2937" : "#ffffff",
       };
     }
   }
@@ -3296,15 +3276,7 @@ export function DashboardClient({
         displayValue =
           mrTeams.find((t) => t.id === Number(value))?.team_name ||
           displayValue;
-      } else if (
-        [
-          "task_assigned",
-          "rep_docs_complete",
-          "fee_agreement_complete",
-          "five_day_notice",
-          "phi_sheet_complete",
-        ].includes(field)
-      ) {
+      } else if (isHearingCheckboxField(field)) {
         displayValue = value ? "✓ checked" : "unchecked";
       } else if (field === "post_hrg_notes") {
         try {
@@ -3347,7 +3319,7 @@ export function DashboardClient({
           // Workflow checkboxes carry a `<field>_at` stamp the server sets.
           // Mirror it optimistically so the date shows immediately (the
           // server's exact NOW() replaces it on the next refetch).
-          if (CHECKBOX_STAMP_FIELDS.includes(field)) {
+          if (isHearingCheckboxField(field)) {
             (updated as unknown as Record<string, unknown>)[`${field}_at`] =
               value ? new Date().toISOString() : null;
           }
@@ -3564,13 +3536,10 @@ export function DashboardClient({
         "entered_hearing_level_date",
         "download_type",
       ];
-      const boolFields = [
-        "task_assigned",
-        "rep_docs_complete",
-        "fee_agreement_complete",
-        "five_day_notice",
-        "phi_sheet_complete",
-      ];
+      // The edit form has no Post HRG Report box; sending it would untick it.
+      const boolFields = HEARING_CHECKBOX_FIELDS.filter(
+        (f) => f !== "post_hrg_report",
+      );
 
       const changes: Record<string, string | null> = {};
       for (const key of textFields) {

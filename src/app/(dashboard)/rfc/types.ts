@@ -25,65 +25,14 @@ export type RfcUserRole =
   | "post_hearing_admin"
   | "post_hearing_staff";
 
-// RFC page permissions (see PDF Part 3 / roles.ts RFC_PAGE_ACTIONS)
+// RFC page permissions. [HSLD-13-ST43] Built in action.ts from the shared
+// field-access rule (resolveFieldAccess) and roles.ts RFC_PAGE_ACTIONS.
 export interface RfcPermissions {
-  canView: boolean; // system_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  canCreate: boolean; // system_admin | admin | manager | mr_admin | mr_lead
-  canEdit: boolean; // system_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  canDelete: boolean; // system_admin | admin | manager
-  canExport: boolean; // system_admin | admin | manager | mr_admin | mr_lead
-  canManage: boolean; // system_admin | admin | manager | mr_admin | mr_lead (bulk/assign)
-  canAssignTeam: boolean; // system_admin | admin | manager | mr_admin | mr_lead
-}
-
-export function deriveRfcPermissions(role: RfcUserRole): RfcPermissions {
-  return {
-    canView: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canCreate: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-    ].includes(role),
-    canEdit: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canDelete: ["system_admin", "admin", "manager"].includes(role),
-    canExport: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-    ].includes(role),
-    canManage: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-    ].includes(role),
-    canAssignTeam: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-    ].includes(role),
-  };
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  canExport: boolean;
+  canAssignTeam: boolean;
 }
 
 // ─── Entity Types ─────────────────────────────────────────────────────────────

@@ -8,6 +8,7 @@ import { DashboardNav } from "@/components/layout/dashboard-nav";
 import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
+import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -421,106 +422,10 @@ export function ImportClient({ userRole }: { userRole: string }) {
           const data = new Uint8Array(e.target!.result as ArrayBuffer);
           const wb = XLSX.read(data, { type: "array", cellStyles: true });
 
-          // Extract threaded comments from XLSX using JSZip (if available)
-          const threadedComments: Record<number, Record<string, string>> = {};
-          try {
-            const JSZip = (await import("jszip")).default;
-            const zip = await JSZip.loadAsync(data);
-            // Build person lookup
-            const personLookup: Record<string, string> = {};
-            const personFile = zip.file("xl/persons/person.xml");
-            if (personFile) {
-              const pXml = await personFile.async("text");
-              const pDoc = new DOMParser().parseFromString(pXml, "text/xml");
-              const ns =
-                "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
-              let persons = pDoc.getElementsByTagNameNS(ns, "person");
-              if (persons.length === 0)
-                persons = pDoc.getElementsByTagName("person");
-              for (const p of Array.from(persons)) {
-                const pid = p.getAttribute("id") || "";
-                const name = p.getAttribute("displayName") || "";
-                if (pid && name) personLookup[pid] = name;
-              }
-            }
-            // Find sheet-to-comments mapping
-            for (let si = 0; si < wb.SheetNames.length; si++) {
-              const relsPath = `xl/worksheets/_rels/sheet${si + 1}.xml.rels`;
-              const relsFile = zip.file(relsPath);
-              if (!relsFile) continue;
-              const relsXml = await relsFile.async("text");
-              const relsDoc = new DOMParser().parseFromString(
-                relsXml,
-                "text/xml",
-              );
-              for (const rel of Array.from(
-                relsDoc.getElementsByTagName("Relationship"),
-              )) {
-                const type = rel.getAttribute("Type") || "";
-                const target = rel.getAttribute("Target") || "";
-                if (type.includes("threadedComment")) {
-                  const filePath = target.replace(/^\.\.\//, "xl/");
-                  const tcFile = zip.file(filePath);
-                  if (!tcFile) continue;
-                  const tcXml = await tcFile.async("text");
-                  const tcDoc = new DOMParser().parseFromString(
-                    tcXml,
-                    "text/xml",
-                  );
-                  const ns =
-                    "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
-                  let tcEls = tcDoc.getElementsByTagNameNS(
-                    ns,
-                    "threadedComment",
-                  );
-                  if (tcEls.length === 0)
-                    tcEls = tcDoc.getElementsByTagName("threadedComment");
-                  const sheetComments: Record<string, string[]> = {};
-                  for (const tc of Array.from(tcEls)) {
-                    const ref = tc.getAttribute("ref");
-                    if (!ref) continue;
-                    const personId = tc.getAttribute("personId") || "";
-                    const author = personLookup[personId] || "";
-                    const dateStr = tc.getAttribute("dT") || "";
-                    let datePart = "";
-                    if (dateStr)
-                      try {
-                        datePart = new Date(dateStr).toLocaleDateString(
-                          "en-US",
-                          { month: "short", day: "numeric", year: "numeric" },
-                        );
-                      } catch {}
-                    let text = "";
-                    const textEls = tc.getElementsByTagNameNS(ns, "text");
-                    if (textEls.length > 0) text = textEls[0].textContent || "";
-                    else {
-                      const fb = tc.getElementsByTagName("text");
-                      if (fb.length > 0) text = fb[0].textContent || "";
-                    }
-                    if (text.trim()) {
-                      if (!sheetComments[ref]) sheetComments[ref] = [];
-                      const prefix =
-                        author && datePart
-                          ? `[${author} - ${datePart}] `
-                          : author
-                            ? `[${author}] `
-                            : datePart
-                              ? `[${datePart}] `
-                              : "";
-                      sheetComments[ref].push(prefix + text.trim());
-                    }
-                  }
-                  const merged: Record<string, string> = {};
-                  for (const [ref, texts] of Object.entries(sheetComments))
-                    merged[ref] = texts.join("\n");
-                  if (!threadedComments[si]) threadedComments[si] = {};
-                  Object.assign(threadedComments[si], merged);
-                }
-              }
-            }
-          } catch {
-            /* JSZip not available or not XLSX — skip threaded comments */
-          }
+          const threadedComments = await extractThreadedComments(
+            data,
+            wb.SheetNames.length,
+          );
 
           const parsed: SheetData[] = wb.SheetNames.map((name, sheetIdx) => {
             const ws = wb.Sheets[name];
@@ -533,35 +438,13 @@ export function ImportClient({ userRole }: { userRole: string }) {
             const rows = trimTrailingBlankRows(json.slice(1));
             // Extract hyperlinks
             const hyperlinks: Record<string, string> = {};
-            // Extract cell comments (cell.c)
-            const comments: Record<string, string> = {};
             for (const [cell, val] of Object.entries(ws)) {
               if (cell.startsWith("!")) continue;
-              const v = val as {
-                l?: { Target?: string };
-                c?: { t?: string; a?: string }[];
-              };
+              const v = val as { l?: { Target?: string } };
               if (v.l?.Target) hyperlinks[cell] = v.l.Target;
-              if (v.c && Array.isArray(v.c) && v.c.length > 0) {
-                const parts = v.c
-                  .map((c) => {
-                    const author = c.a || "";
-                    const text = (c.t || "").trim();
-                    if (!text) return "";
-                    return author ? `[${author}] ${text}` : text;
-                  })
-                  .filter(Boolean);
-                if (parts.length > 0) comments[cell] = parts.join("\n");
-              }
             }
-            // Merge threaded comments (overwrite cell.c if threaded exists)
-            if (threadedComments[sheetIdx]) {
-              for (const [ref, text] of Object.entries(
-                threadedComments[sheetIdx],
-              )) {
-                comments[ref] = text; // threaded comments take priority
-              }
-            }
+            // Threaded comments win over old-style notes. [HSLD-13-ST45]
+            const comments = sheetComments(ws, threadedComments[sheetIdx]);
             return { name, headers, rows, hyperlinks, comments };
           });
           setSheets(parsed);

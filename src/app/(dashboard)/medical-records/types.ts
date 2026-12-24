@@ -27,117 +27,20 @@ export type UserRole =
 
 // MR Pivot field-level permissions (see PDF Part 2.2 — differ from dashboard)
 export interface Permissions {
-  canManage: boolean; // sys_admin | admin | manager | mr_admin | mr_lead
-  canEditMrTeam: boolean; // sys_admin | admin | manager | mr_admin  (mr_lead = view only on pivot)
-  canEditMrStatus: boolean; // sys_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  canEditWorksheet: boolean; // sys_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  canEditFiveDay: boolean; // sys_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  canEditDecisionStatus: boolean; // sys_admin | admin | manager | mr_admin
-  canEditMoa: boolean; // sys_admin | admin | manager  (most restricted)
-  canEditTask: boolean; // sys_admin | admin | mr_admin  (no manager on pivot)
-  canEditCredited: boolean; // sys_admin | admin only
-  canEditClientEngagement: boolean; // sys_admin | admin | manager | mr_admin | mr_lead | mr_agent
+  canManage: boolean;
+  canEditMrTeam: boolean;
+  canEditMrStatus: boolean;
+  canEditWorksheet: boolean;
+  canEditFiveDay: boolean;
+  canEditDecisionStatus: boolean;
+  canEditMoa: boolean;
+  canEditTask: boolean;
+  canEditCredited: boolean;
+  canEditClientEngagement: boolean;
 }
 
-/** Synchronous helper — lives here, NOT in action.ts */
-export function derivePermissions(role: UserRole): Permissions {
-  return {
-    canManage: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-    ].includes(role),
-    canEditMrTeam: ["system_admin", "admin", "manager", "mr_admin"].includes(
-      role,
-    ),
-    canEditMrStatus: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canEditWorksheet: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canEditFiveDay: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canEditDecisionStatus: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-    ].includes(role),
-    canEditMoa: ["system_admin", "admin", "manager"].includes(role),
-    canEditTask: ["system_admin", "admin", "mr_admin"].includes(role),
-    canEditCredited: ["system_admin", "admin"].includes(role),
-    canEditClientEngagement: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-  };
-}
-
-/**
- * Same as derivePermissions but also applies per-user field-access
- * overrides (from the `user_field_access` table). Each Permissions flag
- * is independently overridable. REP role bypasses overrides per
- * resolveFieldAccess.
- */
-export function derivePermissionsWithOverrides(
-  role: UserRole,
-  overrides: Record<string, boolean> | null,
-): Permissions {
-  const base = derivePermissions(role);
-  if (!overrides) return base;
-  // Map each Permissions flag to the corresponding catalog field_key.
-  const lookup = (
-    flag: keyof Permissions,
-    fieldKey: string | null,
-  ): boolean => {
-    if (!fieldKey) return base[flag];
-    if (Object.prototype.hasOwnProperty.call(overrides, fieldKey)) {
-      return overrides[fieldKey] === true;
-    }
-    return base[flag];
-  };
-  return {
-    canManage: base.canManage, // page-level, not in catalog
-    canEditMrTeam: lookup("canEditMrTeam", "mr_team_id"),
-    canEditMrStatus: lookup("canEditMrStatus", "medical_record_status"),
-    canEditWorksheet: lookup("canEditWorksheet", "medical_record_link"),
-    canEditFiveDay: lookup("canEditFiveDay", "five_day_notice"),
-    canEditDecisionStatus: lookup(
-      "canEditDecisionStatus",
-      "hearing_decision_status",
-    ),
-    canEditMoa: lookup("canEditMoa", "manner_of_appearance"),
-    canEditTask: lookup("canEditTask", "task_assigned"),
-    canEditCredited: lookup("canEditCredited", "credited"),
-    canEditClientEngagement: lookup(
-      "canEditClientEngagement",
-      "client_engagement",
-    ),
-  };
-}
+// [HSLD-13-ST43] Built in action.ts from the shared field-access rule
+// (resolveFieldAccess), the same one the server's write checks use.
 
 // ─── Entity Types ─────────────────────────────────────────────────────────────
 

@@ -21,91 +21,25 @@ export type PortalUserRole =
   | "mr_agent"
   | "hearings_admin";
 
+// [HSLD-13-ST43] Built in action.ts from the shared field-access rule
+// (resolveFieldAccess), the same one the server's write checks use.
 export interface PortalPermissions {
-  canManage: boolean; // system_admin | admin | manager | mr_admin | mr_lead | hearings_admin
-  canEdit: boolean; // system_admin | admin | manager | mr_admin | mr_lead | mr_agent | hearings_admin
-  canAssignSpecialist: boolean; // system_admin | admin | manager | mr_admin | mr_lead | mr_agent
-  /** Approved by TL flip — tighter than canEdit by design. Only the highest
-   *  admin tier can mark entries as TL-approved (or un-approve them). */
-  canSetApproval: boolean; // system_admin | admin | mr_admin
-  // ── Per-action gates (admin-overridable via Field Access modal) ────────
-  // These default to the broader canEdit / canManage flags above, so the
-  // existing UX is preserved when no override exists. Admin overrides
-  // (user_field_access rows with page_key="patient_portal") flip each
-  // independently — e.g. an mr_agent can be denied "Create Portal Entry"
-  // while keeping "Edit Portal Entry".
-  /** Add Entry button + addPortalEntry mutation. Defaults to canEdit. */
+  /** Notes box. The edit_entry role default; overrides do not change it. */
+  canEdit: boolean;
+  canAssignSpecialist: boolean;
+  /** Approved by TL flip, tighter than canEdit by design (APPROVAL_ROLES). */
+  canSetApproval: boolean;
+  /** Add Entry button + addPortalEntry. */
   canCreateEntry: boolean;
-  /** Pencil edit + updatePortalEntry mutation. Defaults to canEdit. */
+  /** Pencil edit + updatePortalEntry. */
   canEditEntry: boolean;
-  /** Trash delete + deletePortalEntry mutation. Defaults to canManage. */
+  /** Trash delete + deletePortalEntry. */
   canDeleteEntry: boolean;
 }
 
 /** Source of truth for `canSetApproval` — kept as a const so the server
  *  guards in action.ts and the UI gates in the client agree on the list. */
 export const APPROVAL_ROLES = ["system_admin", "admin", "mr_admin"] as const;
-
-export function derivePortalPermissions(
-  role: PortalUserRole,
-): PortalPermissions {
-  return {
-    canManage: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "hearings_admin",
-    ].includes(role),
-    canEdit: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-      "hearings_admin",
-    ].includes(role),
-    canAssignSpecialist: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-    ].includes(role),
-    canSetApproval: (APPROVAL_ROLES as readonly string[]).includes(role),
-    // Per-action defaults — recomputed locally so they don't depend on
-    // property order. Admin overrides flip these in getPortalPageData().
-    canCreateEntry: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-      "hearings_admin",
-    ].includes(role),
-    canEditEntry: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "mr_agent",
-      "hearings_admin",
-    ].includes(role),
-    canDeleteEntry: [
-      "system_admin",
-      "admin",
-      "manager",
-      "mr_admin",
-      "mr_lead",
-      "hearings_admin",
-    ].includes(role),
-  };
-}
 
 // ─── Entities ─────────────────────────────────────────────────────────────────
 
