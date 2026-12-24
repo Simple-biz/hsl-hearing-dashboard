@@ -876,7 +876,8 @@ export async function updateHearing(
             AND (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date
             AND EXISTS (SELECT 1 FROM upd)
        )
-       SELECT (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date AS changed`,
+       SELECT EXISTS (SELECT 1 FROM upd)
+              AND (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date AS changed`,
       [value ?? null, hearingId, changedBy],
     );
     if (!dl[0]?.changed) return { ok: true };
