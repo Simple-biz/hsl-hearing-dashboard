@@ -51,6 +51,7 @@ export function EmailAllModal({ onClose }: { onClose: () => void }) {
   const [confirmStep, setConfirmStep] = useState(false);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- refetches the preview when the month filter changes; the loading flag is reset first by design [HSLD-FR2-ST1]
     setStats(null);
     setLoading(true);
     setResult(null);

@@ -47,17 +47,19 @@ export function RepDocsNotesPanel({
   onSaved,
   userName,
 }: Props) {
-  const [notes, setNotes] = useState<RepDocsNoteEntry[]>([]);
+  // The parent keys this panel by row id, so a new row remounts it and these
+  // start fresh. [HSLD-FR2-ST1]
+  const [notes, setNotes] = useState<RepDocsNoteEntry[]>(() =>
+    row ? parseNotes(row.notes) : [],
+  );
   const [newNote, setNewNote] = useState("");
   const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Sync notes when row changes
+  // Focus the note box when a row opens (state resets via the parent's key)
   useEffect(() => {
     if (!row) return;
-    setNotes(parseNotes(row.notes));
-    setNewNote("");
     const timer = setTimeout(() => textareaRef.current?.focus(), 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps

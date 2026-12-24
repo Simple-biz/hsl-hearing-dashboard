@@ -1362,6 +1362,7 @@ export function RepresentativeDocsClient({
         />
 
         <RepDocsNotesPanel
+          key={notesRow?.id ?? "none"}
           row={notesRow}
           anchorRect={notesAnchorRect}
           onClose={() => {

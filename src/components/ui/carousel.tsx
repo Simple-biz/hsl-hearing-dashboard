@@ -95,6 +95,7 @@ function Carousel({
 
   React.useEffect(() => {
     if (!api) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- unused shadcn file, left for the unused-UI cleanup (audit finding 18) [HSLD-FR2-ST1]
     onSelect(api)
     api.on("reInit", onSelect)
     api.on("select", onSelect)
