@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, parseBool } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, parseBool, parseCommentLine } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -185,9 +185,11 @@ async function appendImportNotes(hearingId: number, text: string): Promise<boole
     const seen = new Set(notes.map((n) => normalizeNote(n.note)));
     const start = notes.length;
     for (const line of newLines) {
-      if (seen.has(normalizeNote(line))) continue;
-      notes.push({ user: "Import", date: todayInNewYork(), note: line });
-      seen.add(normalizeNote(line));
+      // Keep the comment's own author and date, as insert does. [HSLD-13-ST62]
+      const { user, date, note } = parseCommentLine(line);
+      if (!note || seen.has(normalizeNote(note))) continue;
+      notes.push({ user: user ?? "Import", date: date ?? todayInNewYork(), note });
+      seen.add(normalizeNote(note));
     }
     if (notes.length === start) return false;
     const { rowCount } = await db.query(
