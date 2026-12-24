@@ -161,6 +161,24 @@ export function todayInNewYork(now: Date = new Date()): string {
   }).format(now);
 }
 
+/** [HSLD-13-ST21] New York's "today" for SQL against date columns. Neon
+ *  sessions run in GMT, so a bare CURRENT_DATE turns over at 7-8 PM ET. */
+export const SQL_TODAY_NY = "(NOW() AT TIME ZONE 'America/New_York')::date";
+
+/** [HSLD-13-ST21] The start of New York's current day, week or month as an
+ *  instant, for timestamptz columns; `plus` is added in New York wall time
+ *  (e.g. "+ INTERVAL '7 days'"), so DST weeks keep their midnight. */
+export function sqlStartNY(unit: "day" | "week" | "month", plus = ""): string {
+  return `((date_trunc('${unit}', NOW() AT TIME ZONE 'America/New_York') ${plus}) AT TIME ZONE 'America/New_York')`;
+}
+
+/** [HSLD-13-ST22] A picked "YYYY-MM-DD" in query parameter $n as New York
+ *  midnight, for timestamptz columns; a bare `$n::date` would mean GMT
+ *  midnight. `plus` is added to the date first (e.g. "+ INTERVAL '1 day'"). */
+export function sqlDateNY(n: number, plus = ""): string {
+  return `(($${n}::date ${plus})::timestamp AT TIME ZONE 'America/New_York')`;
+}
+
 /** "YYYY-MM-DD" from a Date's own calendar fields (no UTC shift). */
 export function ymdLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

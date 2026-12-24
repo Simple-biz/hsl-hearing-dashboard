@@ -56,6 +56,7 @@ async function requirePortalPage() {
   return session;
 }
 import { logAction } from "@/lib/activity-log";
+import { SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -188,7 +189,7 @@ export async function getPortalPageData(): Promise<PortalPageData> {
   // Available months derived from created_at (latest 12) — matches the
   // "Newest First" sort, which orders by created_at.
   const { rows: dateRows } = await db.query(
-    `SELECT DISTINCT TO_CHAR(created_at, 'YYYY-MM') AS val
+    `SELECT DISTINCT TO_CHAR(created_at AT TIME ZONE 'America/New_York', 'YYYY-MM') AS val
      FROM mr_patient_portal
      WHERE created_at IS NOT NULL
      ORDER BY val DESC
@@ -268,14 +269,14 @@ export async function getPortalEntries(
       Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12,
     };
     const mm = MONTH_NUM[filters.month];
-    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at) = ${mm}`);
+    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at AT TIME ZONE 'America/New_York') = ${mm}`);
   }
 
   // Year filter (4-digit) on created_at — independent of month.
   if (filters.year) {
     const yr = parseInt(filters.year, 10);
     if (Number.isFinite(yr) && yr >= 1900 && yr <= 9999) {
-      conditions.push(`EXTRACT(YEAR FROM p.created_at) = ${yr}`);
+      conditions.push(`EXTRACT(YEAR FROM p.created_at AT TIME ZONE 'America/New_York') = ${yr}`);
     }
   }
 
@@ -285,50 +286,50 @@ export async function getPortalEntries(
   // past — the dropdown matches the screenshot the user requested.
   switch (filters.date_preset) {
     case "yesterday":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE - INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`);
       break;
     case "today":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
       break;
     case "tomorrow":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE + INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} + INTERVAL '1 day'`);
       break;
     case "this-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'",
+        `p.created_at >= ${sqlStartNY("week")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '7 days'")}`,
       );
       break;
     case "next-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '14 days'",
+        `p.created_at >= ${sqlStartNY("week", "+ INTERVAL '7 days'")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '14 days'")}`,
       );
       break;
     case "this-month":
       conditions.push(
-        "p.created_at >= date_trunc('month', CURRENT_DATE) AND p.created_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'",
+        `p.created_at >= ${sqlStartNY("month")} AND p.created_at < ${sqlStartNY("month", "+ INTERVAL '1 month'")}`,
       );
       break;
     case "next-30":
       conditions.push(
-        "p.created_at >= CURRENT_DATE AND p.created_at < CURRENT_DATE + INTERVAL '30 days'",
+        `p.created_at >= ${sqlStartNY("day")} AND p.created_at < ${sqlStartNY("day", "+ INTERVAL '30 days'")}`,
       );
       break;
     case "specific":
       if (filters.date_from) {
         p++;
-        conditions.push(`DATE(p.created_at) = $${p}::date`);
+        conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = $${p}::date`);
         params.push(filters.date_from);
       }
       break;
     case "custom":
       if (filters.date_from) {
         p++;
-        conditions.push(`p.created_at >= $${p}::date`);
+        conditions.push(`p.created_at >= ${sqlDateNY(p)}`);
         params.push(filters.date_from);
       }
       if (filters.date_to) {
         p++;
-        conditions.push(`p.created_at < $${p}::date + INTERVAL '1 day'`);
+        conditions.push(`p.created_at < ${sqlDateNY(p, "+ INTERVAL '1 day'")}`);
         params.push(filters.date_to);
       }
       break;
@@ -464,64 +465,64 @@ export async function getPortalReport(
       Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12,
     };
     const mm = MONTH_NUM[filters.month];
-    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at) = ${mm}`);
+    if (mm) conditions.push(`EXTRACT(MONTH FROM p.created_at AT TIME ZONE 'America/New_York') = ${mm}`);
   }
 
   // Year filter (4-digit) on created_at — independent of month.
   if (filters.year) {
     const yr = parseInt(filters.year, 10);
     if (Number.isFinite(yr) && yr >= 1900 && yr <= 9999) {
-      conditions.push(`EXTRACT(YEAR FROM p.created_at) = ${yr}`);
+      conditions.push(`EXTRACT(YEAR FROM p.created_at AT TIME ZONE 'America/New_York') = ${yr}`);
     }
   }
 
   // Date-range preset on created_at — mirrors getPortalEntries exactly.
   switch (filters.date_preset) {
     case "yesterday":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE - INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`);
       break;
     case "today":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
       break;
     case "tomorrow":
-      conditions.push("DATE(p.created_at) = CURRENT_DATE + INTERVAL '1 day'");
+      conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} + INTERVAL '1 day'`);
       break;
     case "this-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'",
+        `p.created_at >= ${sqlStartNY("week")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '7 days'")}`,
       );
       break;
     case "next-week":
       conditions.push(
-        "p.created_at >= date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' AND p.created_at < date_trunc('week', CURRENT_DATE) + INTERVAL '14 days'",
+        `p.created_at >= ${sqlStartNY("week", "+ INTERVAL '7 days'")} AND p.created_at < ${sqlStartNY("week", "+ INTERVAL '14 days'")}`,
       );
       break;
     case "this-month":
       conditions.push(
-        "p.created_at >= date_trunc('month', CURRENT_DATE) AND p.created_at < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'",
+        `p.created_at >= ${sqlStartNY("month")} AND p.created_at < ${sqlStartNY("month", "+ INTERVAL '1 month'")}`,
       );
       break;
     case "next-30":
       conditions.push(
-        "p.created_at >= CURRENT_DATE AND p.created_at < CURRENT_DATE + INTERVAL '30 days'",
+        `p.created_at >= ${sqlStartNY("day")} AND p.created_at < ${sqlStartNY("day", "+ INTERVAL '30 days'")}`,
       );
       break;
     case "specific":
       if (filters.date_from) {
         p++;
-        conditions.push(`DATE(p.created_at) = $${p}::date`);
+        conditions.push(`(p.created_at AT TIME ZONE 'America/New_York')::date = $${p}::date`);
         params.push(filters.date_from);
       }
       break;
     case "custom":
       if (filters.date_from) {
         p++;
-        conditions.push(`p.created_at >= $${p}::date`);
+        conditions.push(`p.created_at >= ${sqlDateNY(p)}`);
         params.push(filters.date_from);
       }
       if (filters.date_to) {
         p++;
-        conditions.push(`p.created_at < $${p}::date + INTERVAL '1 day'`);
+        conditions.push(`p.created_at < ${sqlDateNY(p, "+ INTERVAL '1 day'")}`);
         params.push(filters.date_to);
       }
       break;
@@ -1093,7 +1094,7 @@ export async function getPortalActivityLog(filters: {
   }
 
   if (filters.date_range === "today") {
-    conditions.push("DATE(a.created_at) = CURRENT_DATE");
+    conditions.push(`(a.created_at AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`);
   } else if (filters.date_range === "week") {
     conditions.push("a.created_at >= NOW() - INTERVAL '7 days'");
   } else if (filters.date_range === "month") {

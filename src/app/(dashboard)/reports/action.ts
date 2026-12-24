@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import { requireAnyPage } from "@/lib/action-guards";
+import { SQL_TODAY_NY } from "@/lib/timezone";
 
 // ─── Interfaces ───────────────────────────────────────────────────────────────
 
@@ -161,13 +162,13 @@ function buildDateRangeFilter(
 
   switch (qs) {
     case "Last 30 Days":
-      clauses.push(`${prefix}hearing_date >= CURRENT_DATE - INTERVAL '30 days'`);
+      clauses.push(`${prefix}hearing_date >= ${SQL_TODAY_NY} - INTERVAL '30 days'`);
       break;
     case "Last 90 Days":
-      clauses.push(`${prefix}hearing_date >= CURRENT_DATE - INTERVAL '90 days'`);
+      clauses.push(`${prefix}hearing_date >= ${SQL_TODAY_NY} - INTERVAL '90 days'`);
       break;
     case "This Year":
-      clauses.push(`EXTRACT(YEAR FROM ${prefix}hearing_date) = EXTRACT(YEAR FROM CURRENT_DATE)`);
+      clauses.push(`EXTRACT(YEAR FROM ${prefix}hearing_date) = EXTRACT(YEAR FROM ${SQL_TODAY_NY})`);
       break;
     case "Specific Date":
       if (specificDate) {
