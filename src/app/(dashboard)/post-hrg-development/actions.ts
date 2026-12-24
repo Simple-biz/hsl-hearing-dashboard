@@ -1421,13 +1421,45 @@ export async function cascadePhdField(
   // MR target → hearings.post_hrg_* (the canonical source for MR-mode modal).
   if (targets.includes("MR")) {
     if (field === "deadline") {
+      // Same trail as a dashboard deadline edit: when the date really
+      // changes, keep the previous one and who changed it, and add one
+      // history row. [HSLD-13-ST51]
+      let setBy = "Unknown";
+      try {
+        const { requireAuth } = await import("@/lib/session");
+        const session = await requireAuth();
+        setBy = session.user.name || session.user.email || "Unknown";
+      } catch {
+        /* fallback to Unknown */
+      }
       const res = await db.query(
-        `UPDATE hearings
-            SET post_hrg_deadline = NULLIF($1, '')::date
-          WHERE id = $2`,
-        [value, hearingId],
+        `WITH old AS (
+           SELECT post_hrg_deadline AS d FROM hearings WHERE id = $2 FOR UPDATE
+         ),
+         upd AS (
+           UPDATE hearings h
+              SET post_hrg_deadline = NULLIF($1, '')::date,
+                  post_hrg_deadline_prev = CASE
+                    WHEN o.d IS DISTINCT FROM NULLIF($1, '')::date THEN o.d
+                    ELSE h.post_hrg_deadline_prev END,
+                  post_hrg_deadline_changed_by = CASE
+                    WHEN o.d IS DISTINCT FROM NULLIF($1, '')::date THEN $3
+                    ELSE h.post_hrg_deadline_changed_by END
+             FROM old o
+            WHERE h.id = $2
+           RETURNING h.id
+         ),
+         hist AS (
+           INSERT INTO post_hrg_deadline_history (hearing_id, deadline, set_by)
+           SELECT $2, NULLIF($1, '')::date, $3
+            WHERE NULLIF($1, '') IS NOT NULL
+              AND (SELECT d FROM old) IS DISTINCT FROM NULLIF($1, '')::date
+              AND EXISTS (SELECT 1 FROM upd)
+         )
+         SELECT COUNT(*)::int AS n FROM upd`,
+        [value, hearingId, setBy],
       );
-      updated += res.rowCount ?? 0;
+      updated += res.rows[0]?.n ?? 0;
     } else {
       const res = await db.query(
         `UPDATE hearings SET post_hrg_requirements = $1 WHERE id = $2`,
@@ -1715,6 +1747,9 @@ const ACTIONS_BY_CATEGORY: Record<PostHrgActivityCategory, string[]> = {
     "post_hrg_dev_acknowledged",
     "post_hrg_dev_reopened",
     "post_hrg_dev_phstatus_synced",
+    // Written when a dashboard edit (a decision or the Post Hrg Dev column)
+    // changes MR records' status (actions.tsx). [HSLD-13-ST52]
+    "post_hrg_dev_status_synced",
     "post_hrg_dev_cascade",
   ],
   created: [
@@ -1727,6 +1762,9 @@ const ACTIONS_BY_CATEGORY: Record<PostHrgActivityCategory, string[]> = {
     "post_hrg_dev_field_updated",
     "post_hrg_dev_reopened",
     "post_hrg_dev_phstatus_synced",
+    // Written when a dashboard edit (a decision or the Post Hrg Dev column)
+    // changes MR records' status (actions.tsx). [HSLD-13-ST52]
+    "post_hrg_dev_status_synced",
     "post_hrg_dev_cascade",
   ],
   notes: ["post_hrg_dev_note_added", "post_hrg_dev_note_deleted"],

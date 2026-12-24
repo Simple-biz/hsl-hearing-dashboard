@@ -3,7 +3,7 @@
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
 import { requireHearingAccess } from "@/lib/action-guards";
-import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY } from "@/lib/timezone";
+import { convertToEST, SQL_TODAY_NY, sqlStartNY, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
 export interface HearingRow {
   id: number;
@@ -833,7 +833,11 @@ export async function updateHearing(
   // Also append a row to post_hrg_deadline_history for the full audit trail
   // (the `_prev` / `_changed_by` columns above only retain the immediately
   // previous value).
-  if (field === "post_hrg_deadline" && oldValue !== value) {
+  // The driver returns a DATE as a Date object, which never equals the
+  // incoming "YYYY-MM-DD", so compare the date text. [HSLD-13-ST51]
+  const oldDeadline =
+    oldValue instanceof Date ? ymdLocal(oldValue) : String(oldValue ?? "").slice(0, 10);
+  if (field === "post_hrg_deadline" && oldDeadline !== String(value ?? "")) {
     let changedBy = "Unknown";
     try {
       const { requireAuth } = await import("@/lib/session");
@@ -1557,6 +1561,38 @@ export async function autoAssignChunk(
 }
 
 // ── Unassign All ──
+// [HSLD-13-ST48] Unassign many hearings in one statement, with one
+// rep_unassigned entry per hearing (the per-hearing history a single
+// updateHearing call writes). Callers check access first.
+async function unassignHearingsLogged(hearingIds: number[]): Promise<number> {
+  if (hearingIds.length === 0) return 0;
+  const { requireAuth } = await import("@/lib/session");
+  const session = await requireAuth();
+  const { rows } = await db.query(
+    `WITH old AS (
+       SELECT h.id, h.claimant, r.name AS rep
+         FROM hearings h
+         LEFT JOIN representatives r ON r.id = h.assigned_rep_id
+        WHERE h.id = ANY($1) AND h.assigned_rep_id IS NOT NULL
+        FOR UPDATE OF h
+     ),
+     upd AS (
+       UPDATE hearings h SET assigned_rep_id = NULL, assignment_timestamp = NULL
+         FROM old WHERE h.id = old.id
+       RETURNING h.id
+     )
+     INSERT INTO activity_log (user_id, action, description, hearing_id)
+     SELECT $2, 'rep_unassigned',
+            'Unassigned ' || COALESCE(old.rep, 'unknown') || ' from: ' || COALESCE(old.claimant, ''),
+            old.id
+       FROM old JOIN upd ON upd.id = old.id
+     RETURNING hearing_id`,
+    [hearingIds, Number(session.user.id) || null],
+  );
+  return rows.length;
+}
+
+/** The Unassign All window: unassigns the hearings it lists and checked. */
 export async function unassignAll(options: {
   monthFilter: string;
   repTypeFilter: string;
@@ -1565,66 +1601,17 @@ export async function unassignAll(options: {
   hearingIds?: number[];
 }) {
   await requireDashboardRule("canSeeAdminButtons", "manage hearings");
-  if (options.hearingIds && options.hearingIds.length > 0) {
-    const { rowCount } = await db.query(
-      "UPDATE hearings SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE id = ANY($1)",
-      [options.hearingIds],
-    );
-    return { unassigned: rowCount ?? 0 };
-  }
+  // The window always sends the checked ids; an empty list unassigns nothing
+  // (the old filter-only branch was never reached). [HSLD-13-ST48]
+  return { unassigned: await unassignHearingsLogged(options.hearingIds ?? []) };
+}
 
-  let where = "h.assigned_rep_id IS NOT NULL";
-  const params: unknown[] = [];
-  let paramIdx = 1;
-
-  if (options.monthFilter === "future") {
-    where += ` AND h.hearing_date >= ${SQL_TODAY_NY}`;
-  } else if (options.monthFilter !== "all" && options.monthFilter) {
-    where += ` AND to_char(h.hearing_date, 'YYYY-MM') = $${paramIdx}`;
-    params.push(options.monthFilter);
-    paramIdx++;
-  }
-
-  if (options.assignDateFilter) {
-    switch (options.assignDateFilter) {
-      case "today":
-        where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY}`;
-        break;
-      case "yesterday":
-        where +=
-          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = ${SQL_TODAY_NY} - INTERVAL '1 day'`;
-        break;
-      case "last_7_days":
-        where +=
-          ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date >= ${SQL_TODAY_NY} - INTERVAL '7 days'`;
-        break;
-      case "custom":
-        if (options.customAssignDate) {
-          where += ` AND (h.assignment_timestamp AT TIME ZONE 'America/New_York')::date = $${paramIdx}`;
-          params.push(options.customAssignDate);
-          paramIdx++;
-        }
-        break;
-    }
-  }
-
-  if (options.repTypeFilter) {
-    where += ` AND h.assigned_rep_id IN (SELECT id FROM representatives WHERE rep_type = $${paramIdx})`;
-    params.push(options.repTypeFilter);
-  }
-
-  const { rowCount } = await db.query(
-    `UPDATE hearings h SET assigned_rep_id = NULL, assignment_timestamp = NULL WHERE ${where}`,
-    params,
-  );
-
-  const { logAction } = await import("@/lib/activity-log");
-  await logAction(
-    "bulk_unassign",
-    `Bulk unassign: ${rowCount ?? 0} hearings unassigned`,
-  );
-
-  return { unassigned: rowCount ?? 0 };
+/** The dashboard bulk bar's Unassign: one statement instead of one call per row. [HSLD-13-ST48] */
+export async function bulkUnassignHearings(hearingIds: number[]) {
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("dashboard", "bulk_unassign");
+  await requireFieldAccess("dashboard", "assigned_rep_id"); // the old per-row path checked this too
+  return { unassigned: await unassignHearingsLogged(hearingIds) };
 }
 
 // ── Get counts for modal previews ──
