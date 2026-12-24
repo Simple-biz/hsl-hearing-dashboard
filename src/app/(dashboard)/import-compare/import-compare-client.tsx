@@ -9,6 +9,7 @@ import type { UserRole } from "@/lib/roles";
 import * as XLSX from "xlsx";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
+import { checkBatchSize } from "@/lib/import-parse";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -494,7 +495,11 @@ export function ImportCompareClient({ userRole }: { userRole: string }) {
 
     try {
       const sheet = currentSheet;
-      const BATCH_SIZE = 2000;
+      // Every request also carries all comments ([HSLD-13-ST50]).
+      const BATCH_SIZE = checkBatchSize(
+        sheet.rows,
+        3_000_000 - JSON.stringify(sheet.comments || {}).length,
+      );
       const allMatched: CompareRecord[] = [];
       const allUnmatchedSheet: CompareResult["unmatched_sheet"] = [];
 
