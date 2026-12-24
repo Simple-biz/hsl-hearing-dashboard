@@ -1,4 +1,4 @@
-import { formatSSN, parseDate, parseTime, parseBool, parseCommentLine } from "@/lib/import-parse";
+import { formatSSN, parseDate, parseTime, parseBool, parseCommentLine, commentDateIso } from "@/lib/import-parse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -190,7 +190,11 @@ async function appendImportNotes(hearingId: number, text: string): Promise<boole
       // note viewers. [HSLD-03-PR20]
       const { user, date, note } = parseCommentLine(line);
       if (!note || seen.has(normalizeNote(note))) continue;
-      notes.push({ user: user ?? "Import", date: date ?? new Date().toISOString(), note });
+      notes.push({
+        user: user ?? "Import",
+        date: date ? commentDateIso(date) : new Date().toISOString(),
+        note,
+      });
       seen.add(normalizeNote(note));
     }
     if (notes.length === start) return false;

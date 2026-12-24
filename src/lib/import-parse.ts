@@ -206,3 +206,23 @@ function looksLikeDate(s: string): boolean {
     /^\d{4}-\d{2}-\d{2}/.test(s)
   );
 }
+
+/** [HSLD-13-ST64] A comment's date ("Mar 5, 2026", "12/20/2026", "2026-12-20")
+ *  as noon New York time in ISO form, so the note viewers show that day with a
+ *  time instead of midnight or the day before. Anything else is kept as is. */
+export function commentDateIso(date: string): string {
+  const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+  const t = date.trim();
+  let y = 0, m = 0, d = 0;
+  let r = t.match(/^([A-Za-z]{3})[A-Za-z]*\s+(\d{1,2}),\s+(\d{4})$/);
+  if (r) [y, m, d] = [+r[3], MONTHS.indexOf(r[1].toLowerCase()) + 1, +r[2]];
+  else if ((r = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) [y, m, d] = [+r[3], +r[1], +r[2]];
+  else if ((r = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) [y, m, d] = [+r[1], +r[2], +r[3]];
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return date;
+  // 17:00 UTC is noon in New York in winter and 1 PM in summer; step back to noon.
+  const guess = new Date(Date.UTC(y, m - 1, d, 17));
+  const nyHour = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }).format(guess),
+  );
+  return new Date(guess.getTime() - (nyHour - 12) * 3_600_000).toISOString();
+}

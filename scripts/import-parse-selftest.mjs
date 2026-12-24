@@ -93,4 +93,12 @@ assert.deepEqual(lib.parseCommentLine("[Mar 5, 2026] Requested MER"), { user: nu
 assert.deepEqual(lib.parseCommentLine("[Jane Doe - Paralegal - Mar 5, 2026] x"), { user: "Jane Doe - Paralegal", date: "Mar 5, 2026", note: "x" });
 assert.deepEqual(lib.parseCommentLine("[URGENT] call"), { user: "URGENT", date: null, note: "call" });
 
+// Comment dates ([HSLD-13-ST64]): noon New York, winter and summer; others kept
+assert.equal(lib.commentDateIso("Mar 5, 2026"), "2026-03-05T17:00:00.000Z");
+assert.equal(lib.commentDateIso("Jul 4, 2026"), "2026-07-04T16:00:00.000Z");
+assert.equal(lib.commentDateIso("12/20/2026"), "2026-12-20T17:00:00.000Z");
+assert.equal(lib.commentDateIso("2026-12-20"), "2026-12-20T17:00:00.000Z");
+assert.equal(lib.commentDateIso("someday"), "someday");
+assert.equal(lib.commentDateIso("13/40/2026"), "13/40/2026");
+
 console.log("import-parse self-test passed");

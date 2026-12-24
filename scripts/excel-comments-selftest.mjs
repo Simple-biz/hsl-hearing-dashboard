@@ -38,4 +38,7 @@ assert.equal(merged.A1, "[Cy] Plain note");
 assert.equal(merged.C9, "[Ann Lee] Only author");
 assert.deepEqual(sheetComments(ws), legacyCellNotes(ws));
 
+// A reply written over several lines stays one line ([HSLD-13-ST64])
+assert.equal(joinThreads([{ ref: "E5", author: "Jane", dT: "", text: "Requested MER\nFollow up  \r\n Friday" }]).E5, "[Jane] Requested MER Follow up Friday");
+
 console.log("excel-comments self-test passed");
