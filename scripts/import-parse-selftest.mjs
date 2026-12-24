@@ -101,4 +101,16 @@ assert.equal(lib.commentDateIso("2026-12-20"), "2026-12-20T17:00:00.000Z");
 assert.equal(lib.commentDateIso("someday"), "someday");
 assert.equal(lib.commentDateIso("13/40/2026"), "13/40/2026");
 
+// [HSLD-03-PR21] days that do not exist are kept; 2-digit years; a " - " tail must be a date
+assert.equal(lib.commentDateIso("2/30/2026"), "2/30/2026");
+assert.equal(lib.commentDateIso("Apr 31, 2026"), "Apr 31, 2026");
+assert.equal(lib.commentDateIso("12/20/26"), "2026-12-20T17:00:00.000Z");
+assert.deepEqual(lib.parseCommentLine("[Jane Doe - Paralegal] call back"), { user: "Jane Doe - Paralegal", date: null, note: "call back" });
+// A note already stored, whole or split over consecutive notes; no substring matches
+assert.equal(lib.noteAlreadyStored(["requested mer", "follow up friday"], "requested mer follow up friday"), true);
+assert.equal(lib.noteAlreadyStored(["x", "requested mer", "follow up friday", "y"], "requested mer follow up friday"), true);
+assert.equal(lib.noteAlreadyStored(["call client now"], "call"), false);
+assert.equal(lib.noteAlreadyStored(["follow up friday", "requested mer"], "requested mer follow up friday"), false);
+assert.equal(lib.noteAlreadyStored([], "a"), false);
+
 console.log("import-parse self-test passed");
