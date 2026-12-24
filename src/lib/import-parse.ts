@@ -66,3 +66,14 @@ export function assignmentStatusFor(raw: unknown): "withdrawal" | "wd_never_assi
     return "withdrawal";
   return null;
 }
+
+/** [HSLD-13-ST50] Rows per /api/import/check-duplicates request. Vercel refuses
+ *  a request or reply over 4.5 MB, and each request reloads both hearing
+ *  tables, so send as few as fit. Measured on dev-env 2026-12-25 with a
+ *  25-column sheet: about 350 B a row up and 320 B a row back. The budget
+ *  follows this sheet's own width; the 8,000 cap keeps the reply near 2.6 MB. */
+export function checkBatchSize(rows: unknown[], budget = 3_000_000): number {
+  if (rows.length === 0) return 1;
+  const perRow = JSON.stringify(rows).length / rows.length;
+  return Math.max(1, Math.min(8000, Math.floor(budget / perRow)));
+}
