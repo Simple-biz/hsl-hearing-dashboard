@@ -2,6 +2,7 @@
 
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
+import { pageInt } from "@/lib/utils";
 import { HEARING_CHECKBOX_FIELDS, isHearingCheckboxField } from "@/lib/hearing-checkboxes";
 import { requireHearingAccess } from "@/lib/action-guards";
 import { excludeWithdrawnSql } from "@/lib/hearing-filters";
@@ -1928,15 +1929,13 @@ export async function fetchActivityLog(params: {
     params.ackScope === "rep_docs"
       ? `LEFT JOIN rep_docs_change_ack ack ON ack.activity_id = a.id AND ack.user_id = $${idx + 2}`
       : "";
+  // Page values come from the browser: whole numbers in range. [HSLD-03-PR25]
+  const pageSize = pageInt(params.pageSize, 50, 5000);
+  const offset = (pageInt(params.page, 1, 1_000_000) - 1) * pageSize;
   const dataValues =
     params.ackScope === "rep_docs"
-      ? [
-          ...values,
-          params.pageSize,
-          (params.page - 1) * params.pageSize,
-          currentUserId,
-        ]
-      : [...values, params.pageSize, (params.page - 1) * params.pageSize];
+      ? [...values, pageSize, offset, currentUserId]
+      : [...values, pageSize, offset];
 
   const [countRes, dataRes, usersRes] = await Promise.all([
     db.query(

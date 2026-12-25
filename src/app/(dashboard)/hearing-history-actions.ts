@@ -13,6 +13,7 @@
 // becomes redundant.
 
 import { db } from "@/lib/db";
+import { pageInt } from "@/lib/utils";
 import { requireHearingAccess } from "@/lib/action-guards";
 
 export interface HearingHistoryEntry {
@@ -65,7 +66,7 @@ export async function fetchHearingHistory(
     idx++;
   }
 
-  const limit = Math.min(Math.max(options.limit ?? 200, 1), 500);
+  const limit = pageInt(options.limit, 200, 500);
 
   const { rows } = await db.query(
     `SELECT a.id, a.action, a.description,
