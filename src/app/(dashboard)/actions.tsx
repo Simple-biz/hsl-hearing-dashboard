@@ -2834,7 +2834,10 @@ export async function applyCasewellItems(
       }
       if (decision === "apply") {
         await updateHearing(item.hearing_id, item.field, item.casewell_value);
-        if (item.field === "hearing_time" || item.field === "time_zone") timeChanged.add(item.hearing_id);
+        // The date counts too: MSTA and HA keep one offset all year, so a
+        // date moved across a season change shifts the Eastern time. [HSLD-12a-ST5]
+        if (item.field === "hearing_time" || item.field === "time_zone" || item.field === "hearing_date")
+          timeChanged.add(item.hearing_id);
       }
       await db.query(
         `UPDATE casewell_check_items
@@ -2849,7 +2852,7 @@ export async function applyCasewellItems(
     }
   }
 
-  // Same as the edit form: a new time or zone recalculates converted_time_est,
+  // Same as the edit form: a new time, zone or date recalculates converted_time_est,
   // which the dashboard's default sort and the reminder emails read.
   for (const hearingId of timeChanged) {
     try {
