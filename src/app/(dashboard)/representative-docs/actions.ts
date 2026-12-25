@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { pageInt } from "@/lib/utils";
 import { requireAnyPage } from "@/lib/action-guards";
 import { requireAuth } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
@@ -206,8 +207,8 @@ export async function fetchRepDocsPage(params: FetchParams = {}): Promise<{
   await requireAnyPage("representative_docs");
   await ensureRowsForHearings();
 
-  const page = params.page ?? 1;
-  const pageSize = params.pageSize ?? 100;
+  const page = pageInt(params.page, 1, 1_000_000);
+  const pageSize = pageInt(params.pageSize, 100, 5000);
 
   const conditions: string[] = ["h.hearing_date IS NOT NULL"];
   const values: unknown[] = [];
@@ -320,8 +321,8 @@ export async function fetchRepDocsPage(params: FetchParams = {}): Promise<{
       LEFT JOIN users ack_user ON ack_user.id = rd.rep_docs_acknowledged_by
       ${where}
       ${orderBy}
-      LIMIT ${limit} OFFSET ${offset}`,
-      values,
+      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset],
     ),
   ]);
 
@@ -820,8 +821,8 @@ export async function fetchRepDocsChanges(params: {
   }
 
   const where = `WHERE ${conditions.join(" AND ")}`;
-  const pg = params.page ?? 1;
-  const ps = params.pageSize ?? 25;
+  const pg = pageInt(params.page, 1, 1_000_000);
+  const ps = pageInt(params.pageSize, 25, 5000);
   const offset = (pg - 1) * ps;
 
   const ackParamIdx = idx; // position of current user id param, used below
@@ -842,8 +843,8 @@ export async function fetchRepDocsChanges(params: {
          ON ack.activity_id = a.id AND ack.user_id = $${ackParamIdx}
        ${where}
        ORDER BY a.created_at DESC
-       LIMIT ${ps} OFFSET ${offset}`,
-      dataValues,
+       LIMIT $${dataValues.length + 1} OFFSET $${dataValues.length + 2}`,
+      [...dataValues, ps, offset],
     ),
   ]);
 

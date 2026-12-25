@@ -75,8 +75,8 @@ export async function fetchHearingHistory(
        LEFT JOIN users u ON u.id = a.user_id
       WHERE ${conditions.join(" AND ")}
       ORDER BY a.created_at DESC
-      LIMIT ${limit}`,
-    values,
+      LIMIT $${values.length + 1}`,
+    [...values, limit],
   );
 
   return rows.map((r) => ({
