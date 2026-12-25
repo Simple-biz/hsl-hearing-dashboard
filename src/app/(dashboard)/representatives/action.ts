@@ -10,9 +10,9 @@ import { SQL_TODAY_NY } from "@/lib/timezone";
 
 // [HSLD-13-ST5] Every export here is callable directly, so each checks that
 // the caller may use the Representatives page. The page shows every button
-// to everyone who can open it, so this keeps today's behavior for them; the
-// stricter per-action REP_DASHBOARD_ACTIONS lists in roles.ts are not
-// enforced anywhere yet and are a separate decision.
+// to everyone who can open it, so this keeps today's behavior for them.
+// Per-action rep rights were never enforced; the unused lists were removed
+// in [HSLD-13-ST66].
 async function requireRepPage() {
   const session = await requireAuth();
   const role = session.user.role as UserRole;

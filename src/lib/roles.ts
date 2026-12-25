@@ -136,8 +136,9 @@ export const PAGE_ACCESS: Record<string, UserRole[]> = {
 export const EDITABLE_FIELDS: Record<string, UserRole[]> = {
   // Representative assignment — hearings team
   assigned_rep_id: ["system_admin", "admin", "manager", "hearings_admin"],
-  // Bulk-action capabilities — defaults match canSeeAdminButtons /
-  // canSeeCheckbox so existing user defaults don't shift. Per-user
+  // Bulk-action capabilities: defaults match canSeeAdminButtons
+  // (system_admin, admin, manager, hearings_admin) so existing user defaults
+  // don't shift. Per-user
   // exceptions are granted via the Access Overrides modal.
   bulk_select: ["system_admin", "admin", "manager", "hearings_admin"],
   bulk_auto_assign: ["system_admin", "admin", "manager", "hearings_admin"],
@@ -406,21 +407,11 @@ export function isAdmin(role: UserRole): boolean {
   return role === "system_admin" || role === "admin";
 }
 
-export function isAdminOrManager(role: UserRole): boolean {
-  return role === "system_admin" || role === "admin" || role === "manager";
-}
-
 // ── Action-level permissions (matches PHP $canXxx variables) ──
 
 // Full management: assign/unassign/edit/delete hearings, action menu
 // PHP: $canManage = in_array($userRole, ['admin', 'manager', 'hearings_admin'])
 export function canManage(role: UserRole): boolean {
-  return ["system_admin", "admin", "manager", "hearings_admin"].includes(role);
-}
-
-// Checkbox column for bulk selection
-// PHP: $canSeeCheckbox = in_array($userRole, ['admin', 'manager', 'hearings_admin'])
-export function canSeeCheckbox(role: UserRole): boolean {
   return ["system_admin", "admin", "manager", "hearings_admin"].includes(role);
 }
 
@@ -486,21 +477,6 @@ export function canExport(role: UserRole): boolean {
 // ══════════════════════════════════════════════════════════════
 
 // ── MR Pivot Page (/medical-records) ──
-
-// Page access (already in PAGE_ACCESS above)
-// PHP: requireAnyRole(['admin','manager','mr_admin','mr_lead','mr_agent','hearings_admin','hearings_agent','post_hearing_admin','post_hearing_staff'])
-export const MR_PIVOT_ACCESS: UserRole[] = [
-  "system_admin",
-  "admin",
-  "manager",
-  "mr_admin",
-  "mr_lead",
-  "mr_agent",
-  "hearings_admin",
-  "hearings_agent",
-  "post_hearing_admin",
-  "post_hearing_staff",
-];
 
 // Full management on MR Pivot (assign teams, bulk actions, manage records)
 // PHP: $canManage = in_array($userRole, ['admin', 'manager', 'mr_admin', 'mr_lead'])
@@ -579,43 +555,6 @@ export const MR_PIVOT_EDITABLE: Record<string, UserRole[]> = {
   credited: ["system_admin", "admin"],
 };
 
-// MR Pivot bulk actions
-// PHP: canEditMrTeam gates bulk_assign_team, canManage gates bulk_update_status
-export function canBulkAssignMrTeam(role: UserRole): boolean {
-  return ["system_admin", "admin", "manager", "mr_admin"].includes(role);
-}
-
-export function canBulkUpdateMrStatus(role: UserRole): boolean {
-  return ["system_admin", "admin", "manager", "mr_admin", "mr_lead"].includes(
-    role,
-  );
-}
-
-// MR Pivot export
-export function canExportMrPivot(role: UserRole): boolean {
-  return ["system_admin", "admin", "manager", "mr_admin", "mr_lead"].includes(
-    role,
-  );
-}
-
-// MR Pivot activity log visibility
-export function canSeeMrPivotActivityLog(role: UserRole): boolean {
-  return [
-    "system_admin",
-    "admin",
-    "manager",
-    "mr_admin",
-    "mr_lead",
-    "mr_agent",
-  ].includes(role);
-}
-
-// Helper: check if role can edit a specific field on MR Pivot
-export function canEditMrPivotField(role: UserRole, field: string): boolean {
-  const allowed = MR_PIVOT_EDITABLE[field];
-  return allowed ? allowed.includes(role) : false;
-}
-
 // ── RFC Tracker Page (/rfc) ──
 
 export const RFC_PAGE_ACTIONS: Record<string, UserRole[]> = {
@@ -660,55 +599,6 @@ export const RFC_PAGE_ACTIONS: Record<string, UserRole[]> = {
 
 export function canRfcAction(role: UserRole, action: string): boolean {
   const allowed = RFC_PAGE_ACTIONS[action];
-  return allowed ? allowed.includes(role) : false;
-}
-
-// ── Patient Portal Page (/patient-portal) ──
-
-export const PATIENT_PORTAL_ACTIONS: Record<string, UserRole[]> = {
-  // View provider list and portal credentials
-  view: ["system_admin", "admin", "manager", "mr_admin", "mr_agent", "mr_lead"],
-
-  // Add new provider/portal
-  create_provider: ["system_admin", "admin", "manager", "mr_admin"],
-
-  // Edit provider details/credentials
-  edit_provider: ["system_admin", "admin", "manager", "mr_admin", "mr_lead"],
-
-  // Delete provider
-  delete_provider: ["system_admin", "admin", "manager"],
-
-  // Manage MR retrieval status
-  update_retrieval_status: [
-    "system_admin",
-    "admin",
-    "manager",
-    "mr_admin",
-    "mr_lead",
-    "mr_agent",
-  ],
-
-  // Assign specialist to portal
-  assign_specialist: [
-    "system_admin",
-    "admin",
-    "manager",
-    "mr_admin",
-    "mr_lead",
-  ],
-
-  // View/edit portal credentials (sensitive)
-  view_credentials: ["system_admin", "admin", "mr_admin"],
-
-  // Export portal data
-  export: ["system_admin", "admin", "manager", "mr_admin"],
-};
-
-export function canPatientPortalAction(
-  role: UserRole,
-  action: string,
-): boolean {
-  const allowed = PATIENT_PORTAL_ACTIONS[action];
   return allowed ? allowed.includes(role) : false;
 }
 
@@ -761,36 +651,3 @@ export function canScheduleAction(role: UserRole, action: string): boolean {
   return allowed ? allowed.includes(role) : false;
 }
 
-// ── Rep Dashboard Page (/representatives) ──
-
-export const REP_DASHBOARD_ACTIONS: Record<string, UserRole[]> = {
-  // View rep list and stats
-  view: ["system_admin", "admin", "manager", "hearings_admin", "rep"],
-
-  // Add new representative
-  create: ["system_admin", "admin", "manager"],
-
-  // Edit rep details
-  edit: ["system_admin", "admin", "manager", "hearings_admin"],
-
-  // Deactivate/activate rep
-  toggle_active: ["system_admin", "admin", "manager"],
-
-  // Delete rep
-  delete: ["system_admin", "admin"],
-
-  // Manage rep schedule tokens
-  manage_tokens: ["system_admin", "admin", "manager", "hearings_admin"],
-
-  // View rep hearing assignments
-  view_assignments: [
-    "system_admin",
-    "admin",
-    "manager",
-    "hearings_admin",
-    "rep",
-  ],
-
-  // Export rep data
-  export: ["system_admin", "admin", "manager", "hearings_admin"],
-};

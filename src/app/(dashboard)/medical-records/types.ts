@@ -244,7 +244,6 @@ export interface MrPivotPageData {
   groupedAssigned: AssignedByMonthRow[];
   roundRobin: RoundRobinState;
   availableMonths: Array<{ month_value: string; month_label: string }>;
-  availableYears: number[];
   medical_teams: MrTeam[];
   medical_record_status_options: string[];
   hearing_decision_status_options: string[];

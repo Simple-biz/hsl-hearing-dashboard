@@ -138,18 +138,6 @@ export function convertTimeFromEST(
   }
 }
 
-/**
- * Format SSN — store only last 4 digits
- * Replaces PHP formatSSN() from config.php
- */
-export function formatSSN(ssn: string): string {
-  const digits = ssn.replace(/\D/g, "");
-  if (digits.length >= 4) {
-    return digits.slice(-4);
-  }
-  return digits;
-}
-
 /** Today's date where the firm works (New York), as "YYYY-MM-DD" ([HSLD-13-ST16]).
  *  Server clocks run in UTC, so `new Date().toISOString()` turns over at 7-8 PM ET. */
 export function todayInNewYork(now: Date = new Date()): string {
