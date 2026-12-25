@@ -136,8 +136,9 @@ export const PAGE_ACCESS: Record<string, UserRole[]> = {
 export const EDITABLE_FIELDS: Record<string, UserRole[]> = {
   // Representative assignment — hearings team
   assigned_rep_id: ["system_admin", "admin", "manager", "hearings_admin"],
-  // Bulk-action capabilities — defaults match canSeeAdminButtons /
-  // canSeeCheckbox so existing user defaults don't shift. Per-user
+  // Bulk-action capabilities: defaults match canSeeAdminButtons
+  // (system_admin, admin, manager, hearings_admin) so existing user defaults
+  // don't shift. Per-user
   // exceptions are granted via the Access Overrides modal.
   bulk_select: ["system_admin", "admin", "manager", "hearings_admin"],
   bulk_auto_assign: ["system_admin", "admin", "manager", "hearings_admin"],
@@ -600,7 +601,6 @@ export function canRfcAction(role: UserRole, action: string): boolean {
   const allowed = RFC_PAGE_ACTIONS[action];
   return allowed ? allowed.includes(role) : false;
 }
-
 
 // ── Rep Schedule Page (/schedule) ──
 

@@ -379,7 +379,7 @@ function AssignmentCard({
   gradientTo: string;
 }) {
   const dateStr = nextHearing
-    ? new Date(nextHearing.hearing_date + "T00:00:00").toLocaleDateString(
+    ? new Date(nextHearing.hearing_date + "T12:00:00").toLocaleDateString(
         "en-US",
         { month: "short", day: "numeric" },
       )
@@ -403,7 +403,7 @@ function AssignmentCard({
       </div>
       {/* Card body: next indicator */}
       <div className="px-3 py-2 bg-card flex-1 flex flex-col justify-between">
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground pt-1.5 border-t border-border min-w-0">
+        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
           {dateStr ? (
             <>
               <span className="shrink-0">{nextIcon ?? "📅"}</span>
