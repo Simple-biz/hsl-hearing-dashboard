@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { badDate } from "@/lib/import-parse";
 import { logAction } from "@/lib/activity-log";
 import { requireRole } from "@/lib/session";
 
@@ -97,6 +98,7 @@ export async function importPortalRecords(
   let updated = 0;
   let skipped = 0;
   const updatedEntries: UpdatedEntry[] = [];
+  const errors: string[] = [];
 
   // Pre-fetch existing records for skip/update modes
   let existingMap: Map<string, number> | null = null;
@@ -123,6 +125,12 @@ export async function importPortalRecords(
     }
 
     const clientName = rec.client_name.trim();
+    // A date Postgres would reject is reported, not left to stop the batch. [HSLD-13-ST71]
+    const dateErr = badDate({ entry_date: rec.entry_date, hearing_date: rec.hearing_date });
+    if (dateErr) {
+      errors.push(`${clientName}: ${dateErr}`);
+      continue;
+    }
     const entryDate = rec.entry_date || null;
     const hearingDate = rec.hearing_date || null;
     const provider = rec.provider?.trim() || "";
@@ -163,16 +171,19 @@ export async function importPortalRecords(
         continue;
       } else if (mode === "update") {
         const existingId = existingMap.get(matchKey)!;
+        // A blank cell keeps the stored value (a partial export must not wipe
+        // links or passwords); a failed row is reported. [HSLD-13-ST71]
+        try {
         await db.query(
           `UPDATE mr_patient_portal SET 
-            entry_date = $1,
-            mycase_link = $2,
-            portal_link = $3, 
-            portal_username = $4, 
-            portal_password = $5,
+            entry_date = COALESCE($1, entry_date),
+            mycase_link = COALESCE($2, mycase_link),
+            portal_link = COALESCE($3, portal_link),
+            portal_username = COALESCE($4, portal_username),
+            portal_password = COALESCE($5, portal_password),
             got_mr = $6, 
             approved_by_tl = $7,
-            mr_specialist_id = $8,
+            mr_specialist_id = COALESCE($8, mr_specialist_id),
             username_notes = COALESCE($9, username_notes),
             password_notes = COALESCE($10, password_notes),
             got_mr_notes = COALESCE($11, got_mr_notes),
@@ -195,6 +206,10 @@ export async function importPortalRecords(
             existingId,
           ],
         );
+        } catch (err) {
+          errors.push(`${clientName}: ${(err as Error).message}`);
+          continue;
+        }
         updatedEntries.push({
           row: i + 1,
           id: existingId,
@@ -205,6 +220,7 @@ export async function importPortalRecords(
         updated++;
       }
     } else {
+      try {
       await db.query(
         `INSERT INTO mr_patient_portal 
           (entry_date, hearing_date, client_name, provider, mycase_link, portal_link, 
@@ -230,6 +246,10 @@ export async function importPortalRecords(
           userId,
         ],
       );
+      } catch (err) {
+        errors.push(`${clientName}: ${(err as Error).message}`);
+        continue;
+      }
       imported++;
     }
   }
@@ -246,7 +266,7 @@ export async function importPortalRecords(
     `Imported portal data (${modeText}): ${imported} new, ${updated} updated, ${skipped} skipped${deleteText}`,
   );
 
-  return { imported, updated, skipped, deleted, updatedEntries };
+  return { imported, updated, skipped, deleted, updatedEntries, errors };
 }
 
 // ── Clear portal data ──
