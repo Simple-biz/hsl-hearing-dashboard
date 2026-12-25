@@ -24,8 +24,9 @@ const eslintConfig = defineConfig([
         },
         // [HSLD-13-ST70] Never paste a value after LIMIT or OFFSET (a browser
         // value reached SQL this way); bind it as $n. Second SQL injection after ST19.
+        // Uppercase only, so UI text like "Over limit ${n}" is not caught. [HSLD-03-PR25]
         {
-          selector: "TemplateElement[value.raw=/\\b(LIMIT|OFFSET)\\s+$/i]",
+          selector: "TemplateElement[value.raw=/\\b(LIMIT|OFFSET)\\s+$/]",
           message:
             "Bind LIMIT and OFFSET as query parameters ($n), and force page values to numbers with pageInt from src/lib/utils.ts.",
         },
