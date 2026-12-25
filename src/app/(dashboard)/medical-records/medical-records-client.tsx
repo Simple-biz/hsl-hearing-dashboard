@@ -28,6 +28,7 @@ import {
   Search,
 } from "lucide-react";
 import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
+import { todayInNewYork } from "@/lib/timezone";
 import type { UserRole } from "./types";
 import { applyMrPatch } from "./types";
 
@@ -259,9 +260,8 @@ function PostHrgReviewBadge({
 
   if (ymd) {
     const dd = new Date(ymd + "T12:00:00");
-    const today = new Date(
-      new Date().toISOString().split("T")[0] + "T12:00:00",
-    );
+    // New York's today, not the UTC date. [HSLD-13-ST69]
+    const today = new Date(todayInNewYork() + "T12:00:00");
     const fmt = dd.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",

@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { nyDateOf, todayInNewYork } from "@/lib/timezone";
 import { ClaimantCopyButton } from "@/components/ui/claimant-copy-button";
 import { ModalShell } from "@/components/modals/modal-shell";
 import { PostHrgReviewModal } from "@/components/modals/post-hrg-review-modal";
@@ -51,21 +52,6 @@ const MR_STATUS_CLS: Record<string, string> = {
   "URGENT! NEEDS ATTENTION":   "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
 };
 
-/** Safely parse a date string or Date object — returns null if invalid */
-function safeDate(d: string | Date | null | undefined): Date | null {
-  if (!d) return null;
-  // Already a Date object (Postgres driver returns DATE columns as Date)
-  if (d instanceof Date) return isNaN(d.getTime()) ? null : d;
-  if (typeof d !== "string" || d.length < 6) return null;
-  // Strip time portion if it's a full ISO string, then parse as local date
-  const dateOnly = d.includes("T") ? d.split("T")[0] : d;
-  // Midnight on purpose: the overdue flag (`< new Date()`) starts at the
-  // beginning of the deadline day. [HSLD-13-ST68]
-  // eslint-disable-next-line no-restricted-syntax
-  const parsed = new Date(dateOnly + "T00:00:00");
-  return isNaN(parsed.getTime()) ? null : parsed;
-}
-
 // Compact stamp for the workflow-checkbox completion date — "May 7, 26".
 // Matches fmtCheckStamp in dashboard-client + representative-docs.
 function fmtCheckStamp(iso: string | null | undefined): string {
@@ -80,15 +66,10 @@ function fmtCheckStamp(iso: string | null | undefined): string {
 }
 
 function fmtDate(d: string | Date | null) {
-  if (!d) return "—";
-  // If it's already a Date object, use it directly
-  if (d instanceof Date) {
-    return isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  }
-  // For strings, force local date parsing to avoid timezone shifts
-  const dateOnly = d.includes("T") ? d.split("T")[0] : d;
-  const parsed = new Date(dateOnly + "T12:00:00");
-  return isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  // The New York day, read at noon so it prints as that day. [HSLD-13-ST69]
+  const ymd = nyDateOf(d);
+  if (!ymd) return "—";
+  return new Date(ymd + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 // Parses "13:00:00", "13:00", "1:00 PM" etc → "01:00 PM"
@@ -448,9 +429,10 @@ export function PostHrgModal({ open, onClose, teams, mrStatusOptions, hearingId,
                       title="Open Post HRG Review"
                       className="mx-auto flex items-center justify-center gap-1.5 flex-wrap rounded px-1.5 py-1 hover:bg-muted transition-colors"
                     >
-                      {h.post_hrg_deadline && safeDate(h.post_hrg_deadline) && (
+                      {h.post_hrg_deadline && nyDateOf(h.post_hrg_deadline) && (
                         <span className={cn("text-[9px] px-1.5 py-0.5 rounded font-medium whitespace-nowrap",
-                          safeDate(h.post_hrg_deadline)! < new Date()
+                          // Overdue only after the deadline day, as on the Post-HRG page. [HSLD-13-ST69]
+                          nyDateOf(h.post_hrg_deadline)! < todayInNewYork()
                             ? "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
                             : "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
                         )}>
