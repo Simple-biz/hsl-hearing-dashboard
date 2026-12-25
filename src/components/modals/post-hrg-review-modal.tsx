@@ -1414,7 +1414,7 @@ function usToIso(us: unknown): string | null {
   const m = us.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return null;
   const [, mm, dd, yyyy] = m;
-  const d = new Date(`${yyyy}-${mm}-${dd}T00:00:00`);
+  const d = new Date(`${yyyy}-${mm}-${dd}T12:00:00`);
   if (Number.isNaN(d.getTime())) return null;
   // Reject invalid calendar dates like 02/31/2025 that JS would roll over.
   const roundtrip = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

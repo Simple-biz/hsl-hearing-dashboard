@@ -464,7 +464,7 @@ function RoundRobinBanner({ rr }: { rr: RoundRobinState }) {
           <span className="text-primary">📅</span>
           <span className="font-semibold text-foreground text-[11px]">
             {new Date(
-              rr.nextUnassignedHearing.hearing_date + "T00:00:00",
+              rr.nextUnassignedHearing.hearing_date + "T12:00:00",
             ).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
           </span>
           <span className="text-muted-foreground text-[10px] truncate max-w-25">
@@ -732,7 +732,7 @@ function WorksheetLinkModal({
                 {" "}
                 ·{" "}
                 {new Date(
-                  hearing.hearing_date + "T00:00:00",
+                  hearing.hearing_date + "T12:00:00",
                 ).toLocaleDateString("en-US", {
                   weekday: "short",
                   month: "short",
@@ -862,7 +862,7 @@ function WithdrawnModal({
       "Link",
     ];
     const rows = all.map((h) => {
-      const d = new Date(h.hearing_date + "T00:00:00");
+      const d = new Date(h.hearing_date + "T12:00:00");
       return [
         d.toLocaleDateString("en-US", { month: "short", year: "numeric" }),
         d.toLocaleDateString("en-US", {
@@ -991,7 +991,7 @@ function WithdrawnModal({
                 </tr>
               ) : (
                 entries.map((h) => {
-                  const d = new Date(h.hearing_date + "T00:00:00");
+                  const d = new Date(h.hearing_date + "T12:00:00");
                   const teamColor = h.mr_team_id
                     ? teamHex(h.mr_team_color)
                     : "#e5e7eb";
@@ -1142,7 +1142,7 @@ function WithdrawnModal({
           hearingId={postHrgHearing.id}
           claimant={postHrgHearing.claimant ?? ""}
           hearingDateText={new Date(
-            postHrgHearing.hearing_date + "T00:00:00",
+            postHrgHearing.hearing_date + "T12:00:00",
           ).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
@@ -1218,7 +1218,7 @@ function HearingRow({
   onOpenWorksheet: (h: Hearing) => void;
   onRowClick: (h: Hearing) => void;
 }) {
-  const dateStr = new Date(h.hearing_date + "T00:00:00").toLocaleDateString(
+  const dateStr = new Date(h.hearing_date + "T12:00:00").toLocaleDateString(
     "en-US",
     { month: "short", day: "numeric" },
   );
@@ -2524,7 +2524,7 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
                         </span>
                         <span className="text-xs font-bold text-foreground min-w-0">
                           {new Date(
-                            item.key + "-01T00:00:00",
+                            item.key + "-01T12:00:00",
                           ).toLocaleDateString("en-US", {
                             month: "short",
                             year: "numeric",
@@ -2739,7 +2739,7 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
           hearingId={postHrgHearing.id}
           claimant={postHrgHearing.claimant ?? ""}
           hearingDateText={new Date(
-            postHrgHearing.hearing_date + "T00:00:00",
+            postHrgHearing.hearing_date + "T12:00:00",
           ).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
