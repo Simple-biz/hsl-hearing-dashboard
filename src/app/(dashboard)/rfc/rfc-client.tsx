@@ -488,7 +488,7 @@ function RfcRow({
 
   function fmtDate(d: string | null) {
     if (!d) return "—";
-    return new Date(d + "T00:00:00").toLocaleDateString("en-US", {
+    return new Date(d + "T12:00:00").toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "2-digit",
@@ -884,7 +884,7 @@ function RfcMobileCard({
 
   function fmtDate(d: string | null) {
     if (!d) return "—";
-    return new Date(d + "T00:00:00").toLocaleDateString("en-US", {
+    return new Date(d + "T12:00:00").toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "2-digit",

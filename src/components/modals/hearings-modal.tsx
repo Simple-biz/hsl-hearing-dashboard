@@ -193,7 +193,7 @@ function HearingRowInner({
   permissions: Permissions;
   onUpdate: (id: number, field: string, value: unknown) => void;
 }) {
-  const dateStr = new Date(h.hearing_date + "T00:00:00").toLocaleDateString(
+  const dateStr = new Date(h.hearing_date + "T12:00:00").toLocaleDateString(
     "en-US",
     { month: "short", day: "numeric" },
   );
@@ -964,7 +964,7 @@ export function HearingsModal({
           {Object.entries(grouped).map(([monthKey, rows]) => {
             const expanded = expandedMonths.has(monthKey);
             const label = new Date(
-              monthKey + "-01T00:00:00",
+              monthKey + "-01T12:00:00",
             ).toLocaleDateString("en-US", { month: "long", year: "numeric" });
             return (
               <div key={`hm-${monthKey}`}>
@@ -1107,7 +1107,7 @@ export function HearingsModal({
           hearingId={postHrgHearing.id}
           claimant={postHrgHearing.claimant ?? ""}
           hearingDateText={new Date(
-            postHrgHearing.hearing_date + "T00:00:00",
+            postHrgHearing.hearing_date + "T12:00:00",
           ).toLocaleDateString("en-US", {
             month: "short",
             day: "numeric",
