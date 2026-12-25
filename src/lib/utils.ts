@@ -14,15 +14,6 @@ export function formatDate(date: string | null): string {
   });
 }
 
-export function formatTime(time: string | null): string {
-  if (!time) return "—";
-  const [h, m] = time.split(":");
-  const hour = parseInt(h);
-  const ampm = hour >= 12 ? "PM" : "AM";
-  const h12 = hour % 12 || 12;
-  return `${h12}:${m} ${ampm}`;
-}
-
 /**
  * Sheet data rows minus trailing blank rows. Interior blank rows stay, so a
  * row's position still matches its sheet row: the import servers find each

@@ -363,21 +363,6 @@ function SummaryCard({
 
 // ─── AssignmentCard ───────────────────────────────────────────────────────────
 
-const MONTH_LABELS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 function AssignmentCard({
   title,
   count,
@@ -385,7 +370,6 @@ function AssignmentCard({
   nextIcon,
   gradientFrom,
   gradientTo,
-  availableYears,
 }: {
   title: string;
   count: number;
@@ -393,11 +377,7 @@ function AssignmentCard({
   nextIcon?: string;
   gradientFrom: string;
   gradientTo: string;
-  availableYears: number[];
 }) {
-  const [yearFilter, setYearFilter] = useState("");
-  const [monthFilter, setMonthFilter] = useState("");
-
   const dateStr = nextHearing
     ? new Date(nextHearing.hearing_date + "T00:00:00").toLocaleDateString(
         "en-US",
@@ -421,34 +401,8 @@ function AssignmentCard({
           {count}
         </span>
       </div>
-      {/* Card body: year+month selects + next indicator */}
+      {/* Card body: next indicator */}
       <div className="px-3 py-2 bg-card flex-1 flex flex-col justify-between">
-        <div className="flex gap-1.5 mb-2">
-          <select
-            value={yearFilter}
-            onChange={(e) => setYearFilter(e.target.value)}
-            className="flex-1 text-[10px] px-1.5 py-1 border border-border rounded bg-card text-foreground cursor-pointer"
-          >
-            <option value="">All Years</option>
-            {availableYears.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-          <select
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-            className="flex-1 text-[10px] px-1.5 py-1 border border-border rounded bg-card text-foreground cursor-pointer"
-          >
-            <option value="">All Months</option>
-            {MONTH_LABELS.map((m, i) => (
-              <option key={i} value={i + 1}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </div>
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground pt-1.5 border-t border-border min-w-0">
           {dateStr ? (
             <>
@@ -2124,7 +2078,6 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
                 nextIcon="📅"
                 gradientFrom="#667eea"
                 gradientTo="#764ba2"
-                availableYears={data.availableYears ?? []}
               />
               <AssignmentCard
                 title="No Task Assigned"
@@ -2133,7 +2086,6 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
                 nextIcon="☑️"
                 gradientFrom="#11998e"
                 gradientTo="#38ef7d"
-                availableYears={data.availableYears ?? []}
               />
             </div>
           )}
