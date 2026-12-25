@@ -135,6 +135,7 @@ interface ImportResult {
     hearing_date: string | null;
     provider: string;
   }[];
+  errors: string[];
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -632,6 +633,7 @@ export function ImportPortalClient({
         totalSkipped = 0,
         totalDeleted = 0;
       const allUpdatedEntries: ImportResult["updatedEntries"] = [];
+      const allErrors: string[] = [];
 
       for (let i = 0; i < records.length; i += BATCH) {
         const batch = records.slice(i, i + BATCH);
@@ -642,6 +644,7 @@ export function ImportPortalClient({
         totalSkipped += res.skipped;
         if (i === 0) totalDeleted = res.deleted;
         allUpdatedEntries.push(...res.updatedEntries);
+        allErrors.push(...res.errors);
         setProgress(
           Math.min(
             100,
@@ -656,6 +659,7 @@ export function ImportPortalClient({
         skipped: totalSkipped,
         deleted: totalDeleted,
         updatedEntries: allUpdatedEntries,
+        errors: allErrors,
       });
       setStats(await getPortalStats());
       setStep("done");
@@ -1402,6 +1406,23 @@ export function ImportPortalClient({
                 )}
               </div>
             </div>
+
+            {/* Rows not saved, with the reason. [HSLD-13-ST71] */}
+            {result.errors.length > 0 && (
+              <div className="rounded-lg bg-red-50 dark:bg-red-950/30 p-4 max-h-48 overflow-y-auto">
+                <h4 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-2">
+                  Not saved ({result.errors.length})
+                </h4>
+                {result.errors.map((e, i) => (
+                  <div
+                    key={i}
+                    className="rounded bg-red-100 dark:bg-red-900/20 px-3 py-2 mb-1.5 text-xs text-red-800 dark:text-red-300"
+                  >
+                    {e}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {result.updatedEntries.length > 0 && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-4 space-y-2">

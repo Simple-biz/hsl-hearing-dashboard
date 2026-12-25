@@ -245,3 +245,15 @@ export function noteAlreadyStored(stored: string[], text: string): boolean {
   }
   return false;
 }
+
+/** [HSLD-13-ST71] The bad date in a row, if any: each value must be empty or a
+ *  real "YYYY-MM-DD" day (Postgres rejects 2026-02-30 and stops the import). */
+export function badDate(values: Record<string, string | null | undefined>): string | null {
+  for (const [field, v] of Object.entries(values)) {
+    if (!v) continue;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+    if (!m || !d || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return `${field} "${v}" is not a real date`;
+  }
+  return null;
+}
