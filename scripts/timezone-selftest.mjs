@@ -1,7 +1,7 @@
 // [HSLD-13-ST8] Self-test for the converted_time_est conversion (src/lib/timezone.ts).
 // Run from the project root: node scripts/timezone-selftest.mjs
 import assert from "node:assert/strict";
-const { convertToEST, todayInNewYork, ymdLocal } = await import("../src/lib/timezone.ts");
+const { convertToEST, todayInNewYork, ymdLocal, nyDateOf } = await import("../src/lib/timezone.ts");
 const { daysUntilScheduleDeadline } = await import("../src/lib/schedule-deadline.ts");
 
 const SUMMER = "2026-07-15";
@@ -42,5 +42,14 @@ assert.equal(ymdLocal(new Date(2027, 0, 5, 12)), "2027-01-05");
 assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-21T02:00:00Z"))), 0);
 assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-21T05:30:00Z"))), -1);
 assert.equal(daysUntilScheduleDeadline("2027-03", todayInNewYork(new Date("2027-01-10T15:00:00Z"))), 10);
+
+// [HSLD-13-ST69] the New York day: a date is itself, a timestamp takes its Eastern day
+assert.equal(nyDateOf("2026-05-01"), "2026-05-01");
+assert.equal(nyDateOf(new Date("2026-05-01T00:00:00Z")), "2026-05-01");        // a DATE column from the driver
+assert.equal(nyDateOf("2025-10-14T00:00:00Z"), "2025-10-14");
+assert.equal(nyDateOf(new Date("2026-05-02T01:30:00Z")), "2026-05-01");        // 9:30 PM ET on May 1
+assert.equal(nyDateOf("2026-05-01T15:00:00Z"), "2026-05-01");
+assert.equal(nyDateOf(null), null);
+assert.equal(nyDateOf("not a date"), null);
 
 console.log("timezone self-test: all passed");
