@@ -94,7 +94,6 @@ export async function getMrPivotPageData(
     weeklyStatsRows,
     monthlyStatsRows,
     availableMonthsRows,
-    availableYearsRows,
     medicalTeamsRows,
     mrStatusOptions,
     decisionStatusOptions,
@@ -282,14 +281,6 @@ export async function getMrPivotPageData(
         TO_CHAR(hearing_date, 'Month YYYY') AS month_label
       FROM hearings
       ORDER BY month_value DESC
-    `),
-
-    // ── Available years (for assignment card filters) ─────────────────────────
-    db.query(`
-      SELECT DISTINCT EXTRACT(YEAR FROM hearing_date)::int AS year
-      FROM hearings
-      WHERE hearing_date >= ${SQL_TODAY_NY}
-      ORDER BY year ASC
     `),
 
     // ── Active, assignable MR teams ───────────────────────────────────────────
@@ -558,7 +549,6 @@ export async function getMrPivotPageData(
       month_value: r.month_value as string,
       month_label: (r.month_label as string).trim(),
     })),
-    availableYears: availableYearsRows.rows.map((r: Record<string, unknown>) => Number(r.year)),
     medical_teams: medicalTeams,
     medical_record_status_options: mrStatusOptionsList,
     hearing_decision_status_options: decisionStatusList,
