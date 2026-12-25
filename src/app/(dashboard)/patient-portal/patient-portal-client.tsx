@@ -29,7 +29,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { cn, exportToCsv } from "@/lib/utils";
-import { nyDateOf } from "@/lib/timezone";
+import { nyDateOf, todayInNewYork } from "@/lib/timezone";
 
 import {
   getPortalEntries,
@@ -484,7 +484,8 @@ function AddEditModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [form, setForm] = useState<EntryForm>({
-    entry_date: entry?.entry_date ?? new Date().toISOString().slice(0, 10),
+    // New York's today, as the server saves it. [HSLD-03-PR24]
+    entry_date: entry?.entry_date ?? todayInNewYork(),
     hearing_date: entry?.hearing_date ?? "",
     client_name: entry?.client_name ?? "",
     provider: entry?.provider ?? "",

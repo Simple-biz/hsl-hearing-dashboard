@@ -38,6 +38,10 @@ assert.equal(nyDateOf(new Date("2026-05-01T00:00:00Z")), "2026-05-01");        /
 assert.equal(nyDateOf("2025-10-14T00:00:00Z"), "2025-10-14");
 assert.equal(nyDateOf(new Date("2026-05-02T01:30:00Z")), "2026-05-01");        // 9:30 PM ET on May 1
 assert.equal(nyDateOf("2026-05-01T15:00:00Z"), "2026-05-01");
+// Postgres timestamptz::text, which Safari will not parse as is [HSLD-03-PR24]
+assert.equal(nyDateOf("2026-05-02 01:30:00.123456+00"), "2026-05-01");
+assert.equal(nyDateOf("2026-05-01 15:00:00+00"), "2026-05-01");
+assert.equal(nyDateOf("2026-05-02 01:30:00.5-05"), "2026-05-02");
 assert.equal(nyDateOf(null), null);
 assert.equal(nyDateOf("not a date"), null);
 

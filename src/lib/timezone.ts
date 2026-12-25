@@ -160,7 +160,13 @@ export function nyDateOf(v: string | Date | null | undefined): string | null {
   if (typeof v === "string") {
     const t = v.trim();
     if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-    d = new Date(t);
+    // Postgres timestamptz::text ("2026-05-02 01:30:00.123456+00") is not ISO,
+    // and Safari will not parse it; make it ISO first. [HSLD-03-PR24]
+    const iso = t
+      .replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T")
+      .replace(/(\.\d{3})\d+/, "$1")
+      .replace(/([+-]\d{2})$/, "$1:00");
+    d = new Date(iso);
   } else d = v;
   if (!(d instanceof Date) || isNaN(d.getTime())) return null;
   if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0)
