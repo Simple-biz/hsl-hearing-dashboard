@@ -22,6 +22,14 @@ const eslintConfig = defineConfig([
           message:
             "Don't save on every keystroke. Use defaultValue (keyed on the saved value) and save in onBlur when the value changed, as rfc-client.tsx does.",
         },
+        // [HSLD-13-ST70] Never paste a value after LIMIT or OFFSET (a browser
+        // value reached SQL this way); bind it as $n. Second SQL injection after ST19.
+        // Uppercase only, so UI text like "Over limit ${n}" is not caught. [HSLD-03-PR25]
+        {
+          selector: "TemplateElement[value.raw=/\\b(LIMIT|OFFSET)\\s+$/]",
+          message:
+            "Bind LIMIT and OFFSET as query parameters ($n), and force page values to numbers with pageInt from src/lib/utils.ts.",
+        },
         // [HSLD-13-ST68] A date-only value parses at noon, not midnight
         // (CLAUDE.md "T12:00:00 suffix"). Explicit UTC or an offset ("...T00:00:00Z",
         // ".000Z", "+00:00") is fine. A bare "YYYY-MM-DD" string is not caught. [HSLD-03-PR23]
