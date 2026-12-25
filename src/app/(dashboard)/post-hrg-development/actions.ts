@@ -2,6 +2,7 @@
 
 import { parseStoredNotes, sameNote } from "@/lib/post-hrg-notes";
 import { db } from "@/lib/db";
+import { pageInt } from "@/lib/utils";
 import { requireAnyPage, requireHearingAccess, requirePostHrgRecordAccess } from "@/lib/action-guards";
 import { todayInNewYork, sqlDateNY, ymdLocal } from "@/lib/timezone";
 
@@ -375,8 +376,8 @@ export async function fetchPostHrgDevPage(
   // Then completed rows sink to the bottom of the rest, then user sort.
   const orderBy = `ORDER BY (p.acknowledged_at IS NULL) DESC, CASE WHEN LOWER(p.status) IN ('completed', 'records closed', 'cl is unable to provide', 'case moved - inc') THEN 1 ELSE 0 END ASC, ${sortCol} ${dir} NULLS LAST, p.created_at DESC`;
 
-  const limit = params.pageSize;
-  const offset = (params.page - 1) * params.pageSize;
+  const limit = pageInt(params.pageSize, 100, 5000);
+  const offset = (pageInt(params.page, 1, 1_000_000) - 1) * limit;
 
   const [countRes, dataRes] = await Promise.all([
     db.query(
@@ -414,8 +415,8 @@ export async function fetchPostHrgDevPage(
       LEFT JOIN representatives r ON r.id = h.assigned_rep_id
       ${where}
       ${orderBy}
-      LIMIT ${limit} OFFSET ${offset}`,
-      values,
+      LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, limit, offset],
     ),
   ]);
 
@@ -1816,8 +1817,8 @@ export async function fetchPostHrgActivityLog(
   }
 
   const where = `WHERE ${conditions.join(" AND ")}`;
-  const pg = params.page ?? 1;
-  const ps = params.pageSize ?? 50;
+  const pg = pageInt(params.page, 1, 1_000_000);
+  const ps = pageInt(params.pageSize, 50, 5000);
   const offset = (pg - 1) * ps;
 
   const [countRes, dataRes] = await Promise.all([
@@ -1835,8 +1836,8 @@ export async function fetchPostHrgActivityLog(
        LEFT JOIN users u ON u.id = a.user_id
        ${where}
        ORDER BY a.created_at DESC
-       LIMIT ${ps} OFFSET ${offset}`,
-      values,
+       LIMIT $${values.length + 1} OFFSET $${values.length + 2}`,
+      [...values, ps, offset],
     ),
   ]);
 

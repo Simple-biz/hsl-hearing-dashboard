@@ -65,3 +65,11 @@ export async function fetchAllPages<R extends { total_pages: number }, T>(
   }
   return all;
 }
+
+/** [HSLD-13-ST70] A page number or page size from the browser as a whole
+ *  number in range. Server actions do not check argument types when they run,
+ *  so a value used in SQL must be forced to a number and bound as a parameter. */
+export function pageInt(v: unknown, fallback: number, max: number): number {
+  const n = Math.trunc(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
