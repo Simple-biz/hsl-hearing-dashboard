@@ -149,6 +149,25 @@ export function todayInNewYork(now: Date = new Date()): string {
   }).format(now);
 }
 
+/** [HSLD-13-ST69] The New York calendar day of a value, as YYYY-MM-DD. A
+ *  date-only value is that day: a "YYYY-MM-DD" string, or a Date at exactly
+ *  UTC midnight, which is how the driver returns DATE columns. A timestamp
+ *  takes its New York day. shortcut: a timestamp at exactly UTC midnight reads
+ *  as a date (the UTC day); fine for the date columns this formats. */
+export function nyDateOf(v: string | Date | null | undefined): string | null {
+  if (!v) return null;
+  let d: Date;
+  if (typeof v === "string") {
+    const t = v.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+    d = new Date(t);
+  } else d = v;
+  if (!(d instanceof Date) || isNaN(d.getTime())) return null;
+  if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0)
+    return d.toISOString().slice(0, 10);
+  return todayInNewYork(d);
+}
+
 /** [HSLD-13-ST21] New York's "today" for SQL against date columns. Neon
  *  sessions run in GMT, so a bare CURRENT_DATE turns over at 7-8 PM ET. */
 export const SQL_TODAY_NY = "(NOW() AT TIME ZONE 'America/New_York')::date";

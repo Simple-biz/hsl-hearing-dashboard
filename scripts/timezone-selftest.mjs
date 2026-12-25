@@ -1,7 +1,7 @@
 // [HSLD-13-ST8] Self-test for the converted_time_est conversion (src/lib/timezone.ts).
 // Run from the project root: node scripts/timezone-selftest.mjs
 import assert from "node:assert/strict";
-const { convertToEST } = await import("../src/lib/timezone.ts");
+const { convertToEST, nyDateOf } = await import("../src/lib/timezone.ts");
 
 const SUMMER = "2026-07-15";
 const WINTER = "2026-01-15";
@@ -31,5 +31,14 @@ assert.equal(convertToEST("08:15", "", SUMMER), "08:15:00");
 
 // No date: still converts (uses today's season).
 assert.match(convertToEST("10:00", "CT"), /^11:00:00$/);
+
+// [HSLD-13-ST69] the New York day: a date is itself, a timestamp takes its Eastern day
+assert.equal(nyDateOf("2026-05-01"), "2026-05-01");
+assert.equal(nyDateOf(new Date("2026-05-01T00:00:00Z")), "2026-05-01");        // a DATE column from the driver
+assert.equal(nyDateOf("2025-10-14T00:00:00Z"), "2025-10-14");
+assert.equal(nyDateOf(new Date("2026-05-02T01:30:00Z")), "2026-05-01");        // 9:30 PM ET on May 1
+assert.equal(nyDateOf("2026-05-01T15:00:00Z"), "2026-05-01");
+assert.equal(nyDateOf(null), null);
+assert.equal(nyDateOf("not a date"), null);
 
 console.log("timezone self-test: all passed");

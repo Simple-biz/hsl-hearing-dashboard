@@ -29,6 +29,7 @@ import {
   BarChart3,
 } from "lucide-react";
 import { cn, exportToCsv } from "@/lib/utils";
+import { nyDateOf } from "@/lib/timezone";
 
 import {
   getPortalEntries,
@@ -62,16 +63,9 @@ function fmtDate(d: string | Date | null | undefined) {
   // The Neon driver returns Postgres DATE / TIMESTAMP / TIMESTAMPTZ columns
   // as JS Date objects unless the column is cast to ::text in SELECT. Handle
   // both shapes defensively so a missed cast can't crash the whole page.
-  let datePart: string;
-  if (d instanceof Date) {
-    if (Number.isNaN(d.getTime())) return "—";
-    // toISOString() yields YYYY-MM-DDT... — slice off the date portion.
-    datePart = d.toISOString().slice(0, 10);
-  } else if (typeof d === "string") {
-    datePart = d.slice(0, 10);
-  } else {
-    return "—";
-  }
+  // The New York day: a date is itself, a timestamp takes its Eastern day. [HSLD-13-ST69]
+  const datePart = nyDateOf(d);
+  if (!datePart) return "—";
   return new Date(datePart + "T12:00:00").toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
