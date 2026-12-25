@@ -22,6 +22,16 @@ const eslintConfig = defineConfig([
           message:
             "Don't save on every keystroke. Use defaultValue (keyed on the saved value) and save in onBlur when the value changed, as rfc-client.tsx does.",
         },
+        // [HSLD-13-ST68] A date-only value parses at noon, not midnight
+        // (CLAUDE.md "T12:00:00 suffix"). Explicit UTC ("...T00:00:00Z") is fine.
+        ...[
+          { selector: "Literal[value=/T00:00:00(?!Z)/]" },
+          { selector: "TemplateElement[value.raw=/T00:00:00(?!Z)/]" },
+        ].map((r) => ({
+          ...r,
+          message:
+            'Parse a date-only value with "T12:00:00", not "T00:00:00" (CLAUDE.md). If midnight is really meant, disable this line with a one-line reason.',
+        })),
         ...[
           ["CURRENT_DATE", /CURRENT_DATE/],
           ["DATE(<column>_at)", /DATE\(\s*[\w.]*_at\s*\)/],

@@ -54,6 +54,8 @@ function dateRangeBounds(
     return { min: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), max: now };
   }
   // custom — open-ended on either side if the matching input is blank
+  // Midnight on purpose: the start of the range day. [HSLD-13-ST68]
+  // eslint-disable-next-line no-restricted-syntax
   const min = from ? new Date(`${from}T00:00:00`).getTime() : -Infinity;
   const max = to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity;
   return { min, max };

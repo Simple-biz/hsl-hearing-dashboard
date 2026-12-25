@@ -85,7 +85,7 @@ export function RfcCommentModal({
                 Hearing:{" "}
                 <span className="text-foreground">
                   {new Date(
-                    entry.hearing_date + "T00:00:00",
+                    entry.hearing_date + "T12:00:00",
                   ).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",

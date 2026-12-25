@@ -59,6 +59,9 @@ function safeDate(d: string | Date | null | undefined): Date | null {
   if (typeof d !== "string" || d.length < 6) return null;
   // Strip time portion if it's a full ISO string, then parse as local date
   const dateOnly = d.includes("T") ? d.split("T")[0] : d;
+  // Midnight on purpose: the overdue flag (`< new Date()`) starts at the
+  // beginning of the deadline day. [HSLD-13-ST68]
+  // eslint-disable-next-line no-restricted-syntax
   const parsed = new Date(dateOnly + "T00:00:00");
   return isNaN(parsed.getTime()) ? null : parsed;
 }
@@ -84,7 +87,7 @@ function fmtDate(d: string | Date | null) {
   }
   // For strings, force local date parsing to avoid timezone shifts
   const dateOnly = d.includes("T") ? d.split("T")[0] : d;
-  const parsed = new Date(dateOnly + "T00:00:00");
+  const parsed = new Date(dateOnly + "T12:00:00");
   return isNaN(parsed.getTime()) ? "—" : parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 

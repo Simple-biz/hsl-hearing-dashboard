@@ -72,7 +72,7 @@ function fmtDate(d: string | Date | null | undefined) {
   } else {
     return "—";
   }
-  return new Date(datePart + "T00:00:00").toLocaleDateString("en-US", {
+  return new Date(datePart + "T12:00:00").toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "2-digit",
