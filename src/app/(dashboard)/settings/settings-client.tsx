@@ -52,6 +52,7 @@ import type {
   OhoAssignee,
 } from "@/app/(dashboard)/admin/actions";
 import type { UserRole } from "@/lib/roles";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const CONFIG_TYPES = [
   {
@@ -158,6 +159,7 @@ function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative w-full max-w-md rounded-xl border bg-card shadow-2xl animate-in fade-in-0 zoom-in-95"

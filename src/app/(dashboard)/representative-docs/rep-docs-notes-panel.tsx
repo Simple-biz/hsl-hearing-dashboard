@@ -12,6 +12,7 @@ import {
   type RepDocsNoteEntry,
 } from "./actions";
 import { toast } from "sonner";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 interface Props {
   row: RepDocsRow | null;
@@ -65,14 +66,8 @@ export function RepDocsNotesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row?.id]);
 
-  // Close on Escape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Close on Escape (only when this is the top overlay) [HSLD-13-ST81]
+  useEscapeKey(onClose);
 
   // Close on outside click
   useEffect(() => {

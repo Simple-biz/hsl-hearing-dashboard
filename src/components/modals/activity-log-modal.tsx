@@ -17,6 +17,7 @@ import {
   fetchRepDocsAckLog,
 } from "@/app/(dashboard)/representative-docs/actions";
 import type { RepDocsAckEvent } from "@/app/(dashboard)/representative-docs/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const REP_DOCS_ACK_ACTIONS = new Set([
   "rep_assigned",
@@ -280,6 +281,7 @@ export function ActivityLogModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-187.5 max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

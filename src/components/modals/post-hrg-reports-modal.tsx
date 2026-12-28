@@ -24,6 +24,7 @@ import type {
 } from "@/app/(dashboard)/post-hrg-development/actions";
 import { fetchPostHrgDevPage } from "@/app/(dashboard)/post-hrg-development/actions";
 import { todayInNewYork } from "@/lib/timezone";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -691,16 +692,6 @@ export function PostHrgReportsModal({ open, onClose, recordType }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, scopedType]);
 
-  // Escape key
-  useEffect(() => {
-    if (!open) return;
-    const h = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   const TABS: { key: ReportTab; label: string; icon: React.ReactNode }[] = [
@@ -736,6 +727,7 @@ export function PostHrgReportsModal({ open, onClose, recordType }: Props) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

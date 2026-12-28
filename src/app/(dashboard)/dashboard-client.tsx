@@ -112,6 +112,7 @@ import type {
 } from "./actions";
 import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 import { isLight } from "@/lib/option-color";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Types ──
 interface HearingFilters {
@@ -914,6 +915,7 @@ function RepCell({
         createPortal(
           <>
             <div className="fixed inset-0 z-100" onClick={close} />
+            <EscapeToClose onClose={close} />
             <div
               ref={popoverRef}
               className="fixed z-101 max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border bg-card shadow-xl"
@@ -1062,6 +1064,11 @@ function ActionMenu({
   const [showAuditTrail, setShowAuditTrail] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const [pos, setPos] = useState({ top: 0, left: 0 });
+  // Keyboard users land on the first item when the menu opens. [HSLD-13-ST81]
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (menuOpen) menuRef.current?.querySelector("button")?.focus();
+  }, [menuOpen]);
 
   const openMenu = () => {
     if (btnRef.current) {
@@ -1088,6 +1095,9 @@ function ActionMenu({
         size="icon"
         className="h-6 w-6"
         onClick={openMenu}
+        aria-label="Row actions"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
       >
         <MoreHorizontal className="h-3.5 w-3.5" />
       </Button>
@@ -1101,7 +1111,14 @@ function ActionMenu({
               className="fixed inset-0 z-100"
               onClick={() => setMenuOpen(false)}
             />
+            <EscapeToClose
+              onClose={() => {
+                setMenuOpen(false);
+                btnRef.current?.focus();
+              }}
+            />
             <div
+              ref={menuRef}
               className="fixed z-101 w-48 max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border bg-card py-1 shadow-xl"
               style={{ top: pos.top, left: pos.left - 192 }}
             >
@@ -4462,6 +4479,7 @@ export function DashboardClient({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             onClick={() => setEditHearing(null)}
           >
+            <EscapeToClose onClose={() => setEditHearing(null)} />
             <div
               className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
               onClick={(e) => e.stopPropagation()}

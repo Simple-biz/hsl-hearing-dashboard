@@ -22,6 +22,7 @@ import {
   getInitials,
   titleCaseAction,
 } from "@/lib/activity-avatar";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const REP_CHANGE_ACTIONS = new Set([
   "rep_assigned",
@@ -267,6 +268,7 @@ export function RepDocsChangesModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

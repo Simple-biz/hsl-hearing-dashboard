@@ -25,6 +25,7 @@ import {
   type PageAccessKey,
 } from "@/lib/page-access-catalog";
 import type { UserRole } from "@/lib/roles";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 type Tab = "pages" | "fields";
 
@@ -263,6 +264,7 @@ export function UserAccessModal({ open, user, onClose }: Props) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={handleClose}
     >
+      <EscapeToClose onClose={handleClose} />
       <div
         className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

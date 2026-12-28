@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { X, Loader2 } from "lucide-react";
 import { addHearing } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const CLAIM_TYPES = [
   "Title II",
@@ -108,6 +109,7 @@ export function AddHearingModal({ onClose, onSuccess }: AddHearingModalProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-2xl rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

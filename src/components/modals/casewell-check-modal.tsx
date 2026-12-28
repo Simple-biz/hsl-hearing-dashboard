@@ -13,6 +13,7 @@ import {
   importCasewellOnlyItems,
   type CasewellCheckData,
 } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 type CheckTab = "differs" | "unlinked" | "casewellOnly" | "dismissed";
 
@@ -469,6 +470,7 @@ export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void;
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={() => !busy && onClose()}
     >
+      <EscapeToClose onClose={() => !busy && onClose()} />
       <div
         className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

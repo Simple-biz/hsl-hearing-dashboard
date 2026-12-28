@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Calendar } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Shared PostHrgReviewModal ────────────────────────────────────────────────
 // Matches the dashboard-client review UX and is the canonical modal for any
@@ -1291,6 +1292,7 @@ function ModalShell({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg rounded-xl border bg-card shadow-2xl flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}
