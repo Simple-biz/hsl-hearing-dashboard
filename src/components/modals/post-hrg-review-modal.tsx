@@ -394,6 +394,7 @@ function HearingReview({
 
   const handleDeleteNote = async (idx: number) => {
     if (!canEditNotes) return;
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     const target = visibleNotes[idx];
     const fullIdx = notes.findIndex((n) => n === target);
     if (fullIdx < 0) return;
@@ -993,6 +994,7 @@ function PhdInternalReview({
 
   const handleDeleteNote = async (idx: number) => {
     if (!canEditNotes) return;
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     const { deletePostHrgDevNote } = await import(
       "@/app/(dashboard)/post-hrg-development/actions"
     );

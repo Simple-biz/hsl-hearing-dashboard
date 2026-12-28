@@ -106,6 +106,7 @@ export function RepDocsNotesPanel({
   const handleDeleteNote = useCallback(
     async (index: number) => {
       if (!row) return;
+      if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
       try {
         const r = await deleteRepDocsNote(row.id, index);
         if (r.success && r.notes) {
@@ -236,6 +237,7 @@ export function RepDocsNotesPanel({
                     </div>
                     <button
                       onClick={() => handleDeleteNote(i)}
+                      aria-label="Delete note"
                       className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     >
                       <Trash className="h-3 w-3" />
