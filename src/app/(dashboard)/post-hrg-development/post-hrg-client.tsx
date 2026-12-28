@@ -49,6 +49,7 @@ import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { isLight } from "@/lib/option-color";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -537,6 +538,7 @@ function LegendTooltip() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <EscapeToClose onClose={() => setOpen(false)} />
           <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50">
             <div className="rounded-xl border bg-card shadow-xl p-3 w-56">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">
@@ -1041,6 +1043,7 @@ function DetailsModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg max-h-[80vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -1358,6 +1361,7 @@ function NoteModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg max-h-[70vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -4437,6 +4441,7 @@ export function PostHrgClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowAddModal(false)}
         >
+          <EscapeToClose onClose={() => setShowAddModal(false)} />
           <div
             className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -4951,6 +4956,7 @@ export function PostHrgClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setCompletedConfirm(null)}
         >
+          <EscapeToClose onClose={() => setCompletedConfirm(null)} />
           <div
             className="w-full max-w-sm rounded-xl border bg-card shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}

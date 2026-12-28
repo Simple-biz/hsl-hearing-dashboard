@@ -53,6 +53,7 @@ import type {
   RepOption,
   RepLockStatus,
 } from "./action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type AvailType =
@@ -1340,6 +1341,7 @@ export function ScheduleClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={closeModal}
         >
+          <EscapeToClose onClose={closeModal} />
           <div
             className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -1634,6 +1636,7 @@ function LockStatusModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-2xl rounded-xl border bg-card shadow-2xl flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}

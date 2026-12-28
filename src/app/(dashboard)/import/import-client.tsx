@@ -18,6 +18,7 @@ import {
   commentsForRows,
   commentBytesByRow,
 } from "@/lib/import-parse";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -2353,6 +2354,7 @@ export function ImportClient({ userRole }: { userRole: string }) {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowCompare(false)}
         >
+          <EscapeToClose onClose={() => setShowCompare(false)} />
           <div
             className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}

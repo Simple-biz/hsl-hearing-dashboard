@@ -40,6 +40,7 @@ import {
   validateToken,
 } from "./action";
 import type { PublicRepInfo } from "./action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type AvailType =
@@ -937,6 +938,7 @@ export function PublicScheduleClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={closeModal}
         >
+          <EscapeToClose onClose={closeModal} />
           <div
             className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}

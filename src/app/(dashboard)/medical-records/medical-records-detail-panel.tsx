@@ -17,6 +17,7 @@ import type { Hearing } from "./types";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
 import { teamHex, isLight } from "@/lib/option-color";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -118,13 +119,7 @@ export function MedicalRecordsDetailPanel({ row, onClose }: Props) {
   const [showRepHistory, setShowRepHistory] = useState(false);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeKey(onClose); // [HSLD-13-ST81]
 
   useEffect(() => {
     document.body.style.overflow = row ? "hidden" : "";

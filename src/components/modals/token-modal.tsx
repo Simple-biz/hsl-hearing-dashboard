@@ -10,6 +10,7 @@ import {
   revokeRepToken,
 } from "@/app/(dashboard)/representatives/action";
 import type { TokenInfo } from "@/app/(dashboard)/representatives/action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 interface Props {
   repId: number;
@@ -102,6 +103,7 @@ export function TokenModal({ repId, repName, repEmail, onClose }: Props) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

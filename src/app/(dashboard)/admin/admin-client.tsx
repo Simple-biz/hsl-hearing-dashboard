@@ -43,6 +43,7 @@ import type { AdminUser } from "./actions";
 import type { UserRole } from "@/lib/roles";
 import { UserAccessModal } from "@/components/modals/user-access-modal";
 import { BulkCreateModal } from "@/components/modals/bulk-create-modal";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const ALL_ROLES = [
   { value: "admin", label: "Administrator", group: "Administration" },
@@ -625,6 +626,7 @@ function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative w-full max-w-md rounded-xl border bg-card shadow-2xl animate-in fade-in-0 zoom-in-95"

@@ -32,6 +32,7 @@ import type {
 import { ActivityLogModal, RfcCommentModal } from "@/components/modals";
 import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 import { teamHex, isLight } from "@/lib/option-color";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Filter constants ─────────────────────────────────────────────────────────
 // Static Month options (Jan–Dec). Shared by both filter bars in this file.
@@ -242,6 +243,7 @@ function AddEditModal({
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full sm:max-w-2xl max-h-[95vh] sm:max-h-[90vh] flex flex-col rounded-t-xl sm:rounded-xl border bg-card shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}

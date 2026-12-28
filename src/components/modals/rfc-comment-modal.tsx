@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, startTransition } from "react";
 import { Loader2, X } from "lucide-react";
 import { getRfcComments, addRfcComment } from "@/app/(dashboard)/rfc/action";
 import type { RfcEntry, RfcComment } from "@/app/(dashboard)/rfc/action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 export function RfcCommentModal({
   entry,
@@ -62,6 +63,7 @@ export function RfcCommentModal({
       className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full sm:max-w-lg max-h-[90vh] sm:max-h-[80vh] flex flex-col rounded-t-xl sm:rounded-xl border bg-card shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}

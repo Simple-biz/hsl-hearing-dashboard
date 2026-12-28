@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { X, Mail, Loader2 } from "lucide-react";
 import { emailAllReps, getEmailPreviewStats } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const SEL =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
@@ -85,6 +86,7 @@ export function EmailAllModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

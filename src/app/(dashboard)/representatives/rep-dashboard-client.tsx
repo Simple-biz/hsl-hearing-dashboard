@@ -28,6 +28,7 @@ import {
   RevokeAllModal,
   BulkLinksModal,
 } from "@/components/modals";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const TYPE_SHORT: Record<string, string> = {
   internal_advocates: "Internal",
@@ -531,6 +532,7 @@ export function RepDashboardClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowViewAll(false)}
         >
+          <EscapeToClose onClose={() => setShowViewAll(false)} />
           <div
             className="w-full max-w-6xl h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -753,6 +755,7 @@ export function RepDashboardClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowAddModal(false)}
         >
+          <EscapeToClose onClose={() => setShowAddModal(false)} />
           <div
             className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}

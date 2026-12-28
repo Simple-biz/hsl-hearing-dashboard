@@ -14,6 +14,7 @@ import { X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { bulkGenerateTokens } from "@/app/(dashboard)/representatives/action";
 import type { BulkResult } from "@/app/(dashboard)/representatives/action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 export function BulkLinksModal({ onClose }: { onClose: () => void }) {
   const [pwLength, setPwLength] = useState(8);
@@ -69,6 +70,7 @@ export function BulkLinksModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-xl rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

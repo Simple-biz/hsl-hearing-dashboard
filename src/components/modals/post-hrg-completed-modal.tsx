@@ -11,6 +11,7 @@ import {
   type PostHrgDevRow,
   type PostHrgRecordType,
 } from "@/app/(dashboard)/post-hrg-development/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── PostHrgCompletedModal ─────────────────────────────────────────────────
 // Lists every PHD row at a given terminal status ("Completed", "Records
@@ -121,6 +122,7 @@ export function PostHrgCompletedModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

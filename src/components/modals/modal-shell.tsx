@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Separator } from "@/components/ui/separator";
 import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
 import { cn } from "@/lib/utils";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 interface ModalShellProps {
   /** Modal title shown in the header */
@@ -54,13 +55,18 @@ export function ModalShell({
 }: ModalShellProps) {
   useBodyScrollLock(true);
 
+  useEscapeKey(onClose); // [HSLD-13-ST81]
+
+  // Screen readers hear a dialog; focus moves into it on open and goes back
+  // to where it was on close. [HSLD-13-ST81]
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+    const opener = document.activeElement as HTMLElement | null;
+    // A child field with autoFocus keeps its focus.
+    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
 
   return (
     <div
@@ -72,8 +78,13 @@ export function ModalShell({
 
       {/* Panel */}
       <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         className={cn(
-          "relative w-full rounded-xl border bg-card shadow-2xl",
+          "relative w-full rounded-xl border bg-card shadow-2xl outline-none",
           "animate-in fade-in-0 zoom-in-95",
           "max-h-[92vh] sm:max-h-[88vh] flex flex-col overflow-hidden",
           maxWidth,
@@ -86,13 +97,14 @@ export function ModalShell({
             {Icon && (
               <Icon size={17} className="text-muted-foreground shrink-0" />
             )}
-            <h2 className="text-base font-semibold truncate">{title}</h2>
+            <h2 id={titleId} className="text-base font-semibold truncate">{title}</h2>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
             {actions}
             {/* SVG close button — matches settings & admin pattern */}
             <button
               type="button"
+              aria-label="Close"
               onClick={onClose}
               className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >

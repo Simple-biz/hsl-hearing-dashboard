@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { X } from "lucide-react";
 import { revokeAllTokens } from "@/app/(dashboard)/representatives/action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 export function RevokeAllModal({ onClose }: { onClose: () => void }) {
   const [confirmText, setConfirmText] = useState("");
@@ -24,6 +25,7 @@ export function RevokeAllModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
