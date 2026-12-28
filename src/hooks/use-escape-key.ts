@@ -20,7 +20,11 @@ export function useEscapeKey(onEscape: () => void, open = true) {
     const id = Symbol("overlay");
     openStack.push(id);
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && openStack[openStack.length - 1] === id) latest.current();
+      if (e.key !== "Escape" || openStack[openStack.length - 1] !== id) return;
+      // Escape typed in a field never closes a form and loses its typing.
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      latest.current();
     };
     document.addEventListener("keydown", handler);
     return () => {
