@@ -276,7 +276,7 @@ export function PostHrgDetailPanel({
   const [showRepHistory, setShowRepHistory] = useState(false);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  useEscapeKey(onClose); // [HSLD-13-ST81]
+  useEscapeKey(onClose, !!row); // [HSLD-13-ST81]
 
   useEffect(() => {
     if (row) {

@@ -122,7 +122,7 @@ export function RepDocsDetailPanel({
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
   // Close on Escape
-  useEscapeKey(onClose); // [HSLD-13-ST81]
+  useEscapeKey(onClose, !!row); // [HSLD-13-ST81]
 
   // Lock body scroll while open
   useEffect(() => {

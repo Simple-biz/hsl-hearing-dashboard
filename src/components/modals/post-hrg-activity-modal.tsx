@@ -231,7 +231,7 @@ export function PostHrgActivityModal({ open, onClose }: Props) {
     return () => clearTimeout(timer);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEscapeKey(onClose); // [HSLD-13-ST81]
+  useEscapeKey(onClose, open); // [HSLD-13-ST81]
 
   const handleSearch = (val: string) => {
     setSearch(val);
