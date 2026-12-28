@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint && node scripts/check-server-action-guards.mjs",
     "typecheck": "tsc --noEmit",
+    "test:flow": "node --env-file-if-exists=.env.local --test --test-concurrency=1 \"scripts/flow-tests/*.test.mjs\"",
     "db:migrate": "dbmate --migrations-dir ./src/migrations --no-dump-schema migrate",
     "db:status": "dbmate --migrations-dir ./src/migrations --no-dump-schema status",
     "db:new": "dbmate --migrations-dir ./src/migrations --no-dump-schema new"
