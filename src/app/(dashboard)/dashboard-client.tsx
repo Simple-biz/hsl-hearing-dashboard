@@ -40,7 +40,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate, ariaSort } from "@/lib/utils";
 import {
   HEARING_CHECKBOX_FIELDS,
   isHearingCheckboxField,
@@ -2941,6 +2941,8 @@ const HearingTable = memo(function HearingTable({
                         ...(leftPos !== undefined ? { left: leftPos } : {}),
                       }}
                       onClick={() => col.sortable && onSort(col.key)}
+                      {...(col.sortable ? keyActivate(() => onSort(col.key)) : {})}
+                      aria-sort={col.sortable ? ariaSort(sortKey === col.key, sortDir) : undefined}
                     >
                       <div className="flex items-center gap-1">
                         {col.key === "checkbox" && isAdmin ? (

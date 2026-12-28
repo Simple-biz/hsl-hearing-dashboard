@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate, ariaSort } from "@/lib/utils";
 import { AppHeader } from "@/components/layout";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import { StatCard, StatCardGrid } from "@/components/stat-card";
@@ -261,6 +261,11 @@ function IndicatorDot({
               : isAdmin
                 ? "Set indicator"
                 : ""
+          }
+          aria-label={
+            value
+              ? (INDICATOR_OPTIONS.find((o) => o.value === value)?.label ?? "Indicator")
+              : "Set indicator"
           }
         />
       </div>
@@ -1745,6 +1750,7 @@ const MemoRow = memo(
           completed && "opacity-60",
         )}
         onClick={onRowClick}
+        {...keyActivate(onRowClick)}
       >
         {columns.map((col) => {
           const lp = getLeftPosFn(col.key);
@@ -1817,6 +1823,12 @@ const MemoRow = memo(
               }}
             >
               {renderCellFn(record, col)}
+              {/* Status a screen reader can hear, not colour only. [HSLD-13-ST82] */}
+              {col.key === "indicator" && (unacknowledged || overdue) && (
+                <span className="sr-only">
+                  {[unacknowledged && "New", overdue && "Overdue"].filter(Boolean).join(", ")}
+                </span>
+              )}
             </td>
           );
         })}
@@ -3873,6 +3885,8 @@ export function PostHrgClient({
                               onClick={() =>
                                 col.sortable && handleSort(col.key)
                               }
+                              {...(col.sortable ? keyActivate(() => handleSort(col.key)) : {})}
+                              aria-sort={col.sortable ? ariaSort(sortKey === col.key, sortDir) : undefined}
                             >
                               {col.label}
                               {col.sortable && <SortIcon field={col.key} />}

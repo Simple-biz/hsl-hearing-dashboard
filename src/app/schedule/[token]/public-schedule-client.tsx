@@ -24,7 +24,7 @@ import {
   Trash2,
   Download,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate } from "@/lib/utils";
 import {
   authenticateToken,
   getPublicAvailability,
@@ -848,6 +848,7 @@ export function PublicScheduleClient({
                       "cursor-pointer hover:ring-2 hover:ring-inset hover:ring-blue-400",
                   )}
                   onClick={() => canClick && openModal(dateStr)}
+                  {...(canClick ? { role: "button", ...keyActivate(() => openModal(dateStr)) } : {})}
                 >
                   <div className="flex items-center justify-between">
                     <span

@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -72,4 +73,22 @@ export async function fetchAllPages<R extends { total_pages: number }, T>(
 export function pageInt(v: unknown, fallback: number, max: number): number {
   const n = Math.trunc(Number(v));
   return Number.isFinite(n) && n >= 1 ? Math.min(n, max) : fallback;
+}
+
+/** Props that let Enter or Space run a click handler on a row, cell or box
+ *  that is not a button, ignoring keys typed in fields inside it. [HSLD-13-ST82] */
+export function keyActivate(fn: () => void) {
+  return {
+    tabIndex: 0,
+    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      fn();
+    },
+  };
+}
+
+/** aria-sort for a sortable column header. [HSLD-13-ST82] */
+export function ariaSort(active: boolean, dir: string) {
+  return active ? (dir === "asc" ? "ascending" : "descending") : "none";
 }

@@ -31,7 +31,7 @@ import {
   Loader2,
   Download,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate } from "@/lib/utils";
 import { convertTimeFromEST } from "@/lib/timezone";
 import { canScheduleAction, type UserRole } from "@/lib/roles";
 import {
@@ -1232,6 +1232,14 @@ export function ScheduleClient({
                       openModal(dateStr);
                     }
                   }}
+                  {...(canClick
+                    ? {
+                        role: "button",
+                        ...keyActivate(() =>
+                          templateSelectMode ? toggleDateSelection(dateStr) : openModal(dateStr),
+                        ),
+                      }
+                    : {})}
                 >
                   <div className="flex items-center justify-between">
                     <span
