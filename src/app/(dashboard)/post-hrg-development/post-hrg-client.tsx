@@ -1008,6 +1008,7 @@ function DetailsModal({
   };
 
   const removeNote = async (idx: number) => {
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     try {
       const target = notes[idx];
       if (!target) return;
@@ -1188,6 +1189,7 @@ function DetailsModal({
                       {!readOnly && (
                         <button
                           onClick={() => removeNote(i)}
+                          aria-label="Delete note"
                           className="text-xs text-muted-foreground hover:text-red-600"
                         >
                           ✕
@@ -1329,6 +1331,7 @@ function NoteModal({
   };
 
   const removeNote = async (idx: number) => {
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     try {
       const target = notes[idx];
       if (!target) return;
@@ -1405,6 +1408,7 @@ function NoteModal({
                 {!readOnly && (
                   <button
                     onClick={() => removeNote(i)}
+                    aria-label="Delete note"
                     className="text-xs text-muted-foreground hover:text-red-600"
                   >
                     ✕

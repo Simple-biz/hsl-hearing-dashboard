@@ -521,7 +521,7 @@ export function PublicScheduleClient({
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
       {/* Header */}
       <div className="border-b bg-card px-4 py-4 lg:px-8">
-        <div className="mx-auto flex max-w-5xl items-center justify-between">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-lg font-bold">📅 Representative Schedule</h1>
             <p className="text-xs text-muted-foreground">
@@ -899,7 +899,7 @@ export function PublicScheduleClient({
 
         {/* Actions */}
         {canEdit && (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button
               size="sm"
               className="h-9 gap-2 bg-green-600 hover:bg-green-700"
@@ -938,7 +938,7 @@ export function PublicScheduleClient({
           onClick={closeModal}
         >
           <div
-            className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b bg-muted/50 px-5 py-4">
