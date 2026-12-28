@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getScheduleDeadline, daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
 import { todayInNewYork } from "@/lib/timezone";
+import { withCronLock } from "@/lib/cron-claim";
 
 /**
  * Schedule Lock Reminder Cron
@@ -89,6 +90,32 @@ export async function GET(request: Request) {
         message: "No months with approaching deadlines",
         sent: 0,
       });
+    }
+
+    // One real run per New York day: a cron delivered twice, or run again
+    // the same day, would email every rep again (this job keeps no per-rep
+    // record). Test mode is never blocked and never blocks. [HSLD-13-ST74]
+    if (!testEmail) {
+      const today = todayInNewYork();
+      const claimed = await withCronLock(`schedule-reminder:${today}`, async (q) => {
+        const { rows } = await q(
+          `INSERT INTO activity_log (user_id, action, description)
+           SELECT NULL, 'schedule_reminder_cron_claimed', $1
+            WHERE NOT EXISTS (
+              SELECT 1 FROM activity_log
+               WHERE action = 'schedule_reminder_cron_claimed' AND description = $1)
+           RETURNING id`,
+          [`Schedule reminder run for ${today}`],
+        );
+        return rows.length > 0;
+      });
+      if (!claimed) {
+        return NextResponse.json({
+          success: true,
+          message: "Already ran today",
+          sent: 0,
+        });
+      }
     }
 
     // Get all active reps with email

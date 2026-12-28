@@ -114,6 +114,25 @@ export async function GET(request: Request) {
             continue;
           }
 
+          // Claim first: the unique (hearing_id, reminder_type) key lets only
+          // one run send this reminder; a failed send gives the claim back
+          // so the next run retries it. [HSLD-13-ST74]
+          const { rowCount: claimed } = await db.query(
+            `INSERT INTO hearing_reminders (hearing_id, reminder_type, sent_at, sent_to_email)
+             VALUES ($1, $2::reminder_type_enum, NOW(), $3)
+             ON CONFLICT (hearing_id, reminder_type) DO NOTHING`,
+            [hearing.id, interval.type, hearing.rep_email],
+          );
+          if (!claimed) {
+            skipped++;
+            continue;
+          }
+          const unclaim = () =>
+            db.query(
+              `DELETE FROM hearing_reminders WHERE hearing_id = $1 AND reminder_type = $2::reminder_type_enum`,
+              [hearing.id, interval.type],
+            );
+
           try {
             const headers: Record<string, string> = {
               "Content-Type": "application/json",
@@ -157,20 +176,16 @@ export async function GET(request: Request) {
             });
 
             if (response.ok) {
-              // Mark reminder as sent
-              await db.query(
-                `INSERT INTO hearing_reminders (hearing_id, reminder_type, sent_at, sent_to_email)
-                 VALUES ($1, $2::reminder_type_enum, NOW(), $3)`,
-                [hearing.id, interval.type, hearing.rep_email],
-              );
               sent++;
             } else {
+              await unclaim();
               failed++;
               errors.push(
                 `${interval.type} to ${hearing.rep_name}: HTTP ${response.status}`,
               );
             }
           } catch (e) {
+            await unclaim().catch(() => {});
             failed++;
             errors.push(
               `${interval.type} to ${hearing.rep_name}: ${e instanceof Error ? e.message : "Unknown"}`,
