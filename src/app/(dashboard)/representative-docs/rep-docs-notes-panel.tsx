@@ -103,17 +103,26 @@ export function RepDocsNotesPanel({
       if (!row) return;
       if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
       try {
-        const r = await deleteRepDocsNote(row.id, index);
+        const target = notes[index];
+        const r = await deleteRepDocsNote(
+          row.id,
+          index,
+          target ? { date: target.date, user: target.user, note: target.note } : undefined,
+        );
         if (r.success && r.notes) {
           setNotes(r.notes);
           onSaved(row.id, r.notes);
           toast.success("Note deleted");
+        } else if (r.notes) {
+          // Someone changed the notes meanwhile: show the current list. [HSLD-13-ST73]
+          setNotes(r.notes);
+          toast.error(r.error ?? "Note not deleted");
         }
       } catch {
         toast.error("Failed to delete note");
       }
     },
-    [row, onSaved],
+    [row, onSaved, notes],
   );
 
   if (!row || !anchorRect) return null;
