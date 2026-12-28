@@ -55,6 +55,7 @@ import { ActivityLogModal } from "@/components/modals";
 import { PortalEntryAuditTrailModal } from "@/components/modals/portal-entry-audit-trail-modal";
 import { PortalReportModal } from "@/components/modals/portal-report-modal";
 import { isLight } from "@/lib/option-color";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -214,6 +215,7 @@ function NotesModal({
       className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-md flex flex-col rounded-xl border bg-card shadow-2xl max-h-[80vh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -537,6 +539,7 @@ function AddEditModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-xl border bg-card shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}

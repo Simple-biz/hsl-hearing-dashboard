@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from "react";
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate, ariaSort } from "@/lib/utils";
 import { AppHeader } from "@/components/layout";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import { StatCard, StatCardGrid } from "@/components/stat-card";
@@ -49,6 +49,7 @@ import { todayInNewYork, ymdLocal } from "@/lib/timezone";
 import { filledRowCount, trimTrailingBlankRows } from "@/lib/utils";
 import { isLight } from "@/lib/option-color";
 import { extractThreadedComments, sheetComments } from "@/lib/excel-comments";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -260,6 +261,11 @@ function IndicatorDot({
               : isAdmin
                 ? "Set indicator"
                 : ""
+          }
+          aria-label={
+            value
+              ? (INDICATOR_OPTIONS.find((o) => o.value === value)?.label ?? "Indicator")
+              : "Set indicator"
           }
         />
       </div>
@@ -537,6 +543,7 @@ function LegendTooltip() {
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <EscapeToClose onClose={() => setOpen(false)} />
           <div className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50">
             <div className="rounded-xl border bg-card shadow-xl p-3 w-56">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-2">
@@ -976,7 +983,7 @@ function DetailsModal({
         /* */
       }
     };
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -1008,6 +1015,7 @@ function DetailsModal({
   };
 
   const removeNote = async (idx: number) => {
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     try {
       const target = notes[idx];
       if (!target) return;
@@ -1040,6 +1048,7 @@ function DetailsModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg max-h-[80vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -1188,6 +1197,7 @@ function DetailsModal({
                       {!readOnly && (
                         <button
                           onClick={() => removeNote(i)}
+                          aria-label="Delete note"
                           className="text-xs text-muted-foreground hover:text-red-600"
                         >
                           ✕
@@ -1297,7 +1307,7 @@ function NoteModal({
         /* */
       }
     };
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -1329,6 +1339,7 @@ function NoteModal({
   };
 
   const removeNote = async (idx: number) => {
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     try {
       const target = notes[idx];
       if (!target) return;
@@ -1355,6 +1366,7 @@ function NoteModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg max-h-[70vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -1405,6 +1417,7 @@ function NoteModal({
                 {!readOnly && (
                   <button
                     onClick={() => removeNote(i)}
+                    aria-label="Delete note"
                     className="text-xs text-muted-foreground hover:text-red-600"
                   >
                     ✕
@@ -1737,6 +1750,7 @@ const MemoRow = memo(
           completed && "opacity-60",
         )}
         onClick={onRowClick}
+        {...keyActivate(onRowClick)}
       >
         {columns.map((col) => {
           const lp = getLeftPosFn(col.key);
@@ -1809,6 +1823,12 @@ const MemoRow = memo(
               }}
             >
               {renderCellFn(record, col)}
+              {/* Status a screen reader can hear, not colour only. [HSLD-13-ST82] */}
+              {col.key === "indicator" && (unacknowledged || overdue) && (
+                <span className="sr-only">
+                  {[unacknowledged && "New", overdue && "Overdue"].filter(Boolean).join(", ")}
+                </span>
+              )}
             </td>
           );
         })}
@@ -3865,6 +3885,8 @@ export function PostHrgClient({
                               onClick={() =>
                                 col.sortable && handleSort(col.key)
                               }
+                              {...(col.sortable ? keyActivate(() => handleSort(col.key)) : {})}
+                              aria-sort={col.sortable ? ariaSort(sortKey === col.key, sortDir) : undefined}
                             >
                               {col.label}
                               {col.sortable && <SortIcon field={col.key} />}
@@ -4433,6 +4455,7 @@ export function PostHrgClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowAddModal(false)}
         >
+          <EscapeToClose onClose={() => setShowAddModal(false)} />
           <div
             className="w-full max-w-2xl max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -4947,6 +4970,7 @@ export function PostHrgClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setCompletedConfirm(null)}
         >
+          <EscapeToClose onClose={() => setCompletedConfirm(null)} />
           <div
             className="w-full max-w-sm rounded-xl border bg-card shadow-2xl flex flex-col"
             onClick={(e) => e.stopPropagation()}

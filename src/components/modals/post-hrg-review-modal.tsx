@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Calendar } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Shared PostHrgReviewModal ────────────────────────────────────────────────
 // Matches the dashboard-client review UX and is the canonical modal for any
@@ -303,7 +304,7 @@ function HearingReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -394,6 +395,7 @@ function HearingReview({
 
   const handleDeleteNote = async (idx: number) => {
     if (!canEditNotes) return;
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     const target = visibleNotes[idx];
     const fullIdx = notes.findIndex((n) => n === target);
     if (fullIdx < 0) return;
@@ -790,7 +792,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -822,7 +824,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -857,7 +859,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -993,6 +995,7 @@ function PhdInternalReview({
 
   const handleDeleteNote = async (idx: number) => {
     if (!canEditNotes) return;
+    if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
     const { deletePostHrgDevNote } = await import(
       "@/app/(dashboard)/post-hrg-development/actions"
     );
@@ -1289,6 +1292,7 @@ function ModalShell({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-lg rounded-xl border bg-card shadow-2xl flex flex-col max-h-[85vh]"
         onClick={(e) => e.stopPropagation()}

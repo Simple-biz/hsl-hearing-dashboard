@@ -30,7 +30,7 @@ import {
 import { StatCard, StatCardGrid } from "@/components/stat-card";
 import { AppHeader } from "@/components/layout/app-header";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate } from "@/lib/utils";
 import {
   fetchRepDocsPage,
   updateRepDocsField,
@@ -734,7 +734,7 @@ export function RepresentativeDocsClient({
     };
 
     checkCount(); // initial check on mount
-    const interval = setInterval(checkCount, POLL_MS);
+    const interval = setInterval(() => { if (!document.hidden) void checkCount(); }, POLL_MS);
     return () => clearInterval(interval);
   }, [lastSeenAt, reload]);
 
@@ -1798,6 +1798,7 @@ const RepDocsRowView = memo(
             return;
           onRowClick(row);
         }}
+        {...keyActivate(() => onRowClick(row))}
       >
         {/* Date */}
         <td {...stickyCell("hearing_date")}>

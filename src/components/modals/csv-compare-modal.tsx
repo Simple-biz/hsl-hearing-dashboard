@@ -20,6 +20,7 @@ import {
   unarchiveChronicleEntry,
   unarchiveHearingByHearingId,
 } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 interface ChronicleEntry {
   claimant: string;
@@ -974,6 +975,7 @@ export function CsvCompareModal({
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
             onClick={onClose}
           >
+            <EscapeToClose onClose={onClose} />
             <div
               className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
               onClick={(e) => e.stopPropagation()}
@@ -2375,6 +2377,7 @@ export function CsvCompareModal({
               className="fixed inset-0 z-60 flex items-center justify-center bg-black/50 p-4"
               onClick={() => setShowArchiveModal(false)}
             >
+              <EscapeToClose onClose={() => setShowArchiveModal(false)} />
               <div
                 className="w-full max-w-3xl max-h-[80vh] flex flex-col rounded-xl border bg-card shadow-2xl"
                 onClick={(e) => e.stopPropagation()}

@@ -13,7 +13,7 @@ import {
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate, ariaSort } from "@/lib/utils";
 import {
   fetchWinRateData,
   type WinRateRow,
@@ -21,6 +21,7 @@ import {
 } from "@/app/(dashboard)/reports/action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const SEL =
   "h-8 rounded-md border border-input bg-card px-2 text-xs cursor-pointer focus:outline-none focus:ring-1 focus:ring-ring";
@@ -262,6 +263,7 @@ export function WinRateModal({ open, onClose, allReps }: Props) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border bg-card shadow-2xl animate-in fade-in-0 zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
@@ -474,6 +476,8 @@ export function WinRateModal({ open, onClose, allReps }: Props) {
                           col.align === "center" ? "text-center" : "text-left",
                         )}
                         onClick={() => handleSort(col.key)}
+                        {...keyActivate(() => handleSort(col.key))}
+                        aria-sort={ariaSort(sortKey === col.key, sortDir)}
                       >
                         <div
                           className={cn(

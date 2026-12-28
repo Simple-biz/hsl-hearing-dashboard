@@ -10,6 +10,7 @@ import {
   type PostHrgActivityLog,
   type PostHrgActivityCategory,
 } from "@/app/(dashboard)/post-hrg-development/actions";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 const CATEGORY_TABS: {
   key: PostHrgActivityCategory;
@@ -230,13 +231,7 @@ export function PostHrgActivityModal({ open, onClose }: Props) {
     return () => clearTimeout(timer);
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeKey(onClose, open); // [HSLD-13-ST81]
 
   const handleSearch = (val: string) => {
     setSearch(val);

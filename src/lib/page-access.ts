@@ -11,6 +11,7 @@
 //
 // The override DB lives in `user_page_access` (20260518_create_user_page_access.sql).
 
+import { cache } from "react";
 import { db } from "@/lib/db";
 import { PAGE_ACCESS, type UserRole } from "@/lib/roles";
 import {
@@ -28,7 +29,8 @@ export { resolvePageRoleDefault };
  * to the role default. Pages not in the catalog are never overridable, so
  * they resolve straight to the role default.
  */
-export async function canUserAccessPage(
+// Cached per request, so a page's many guards share one read. [HSLD-13-ST80]
+export const canUserAccessPage = cache(async function canUserAccessPage(
   userId: number,
   role: UserRole,
   pageKey: string,
@@ -43,7 +45,7 @@ export async function canUserAccessPage(
     if (rows.length > 0) return rows[0].can_access === true;
   }
   return resolvePageRoleDefault(role, pageKey);
-}
+});
 
 /**
  * Resolve effective access for EVERY page key in PAGE_ACCESS in one query.

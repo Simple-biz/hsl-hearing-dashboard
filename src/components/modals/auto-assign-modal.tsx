@@ -11,6 +11,7 @@ import {
   sendAutoAssignEmails,
 } from "@/app/(dashboard)/actions";
 import type { RepRow } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const SEL =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring";
@@ -390,6 +391,7 @@ export function AutoAssignModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="relative w-full max-w-170 rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

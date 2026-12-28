@@ -113,4 +113,10 @@ assert.equal(lib.noteAlreadyStored(["call client now"], "call"), false);
 assert.equal(lib.noteAlreadyStored(["follow up friday", "requested mer"], "requested mer follow up friday"), false);
 assert.equal(lib.noteAlreadyStored([], "a"), false);
 
+// Real dates only ([HSLD-13-ST71]): Postgres would reject these and stop an import
+assert.equal(lib.badDate({ a: "2026-02-28", b: "", c: null }), null);
+assert.equal(lib.badDate({ a: "2024-02-29" }), null);
+assert.match(lib.badDate({ entry_date: "2026-02-30" }), /entry_date "2026-02-30"/);
+assert.match(lib.badDate({ a: "03/05/2026" }), /not a real date/);
+
 console.log("import-parse self-test passed");

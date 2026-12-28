@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import type { RepDocsRow, RepDocsAssigneeOption } from "./actions";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 // ── Reuse the same date formatter ──
 function formatDate(iso: string | null) {
@@ -121,13 +122,7 @@ export function RepDocsDetailPanel({
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
   // Close on Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  useEscapeKey(onClose, !!row); // [HSLD-13-ST81]
 
   // Lock body scroll while open
   useEffect(() => {

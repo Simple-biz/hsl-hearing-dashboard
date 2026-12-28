@@ -7,6 +7,7 @@ import { X, Loader2, Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fetchRepStats } from "@/app/(dashboard)/actions";
 import type { RepStatRow } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const TYPE_COLORS: Record<string, string> = {
   internal_advocates:
@@ -96,6 +97,7 @@ export function RepStatsModal({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-175 max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

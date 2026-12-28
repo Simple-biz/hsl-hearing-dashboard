@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { bulkCreateUsers } from "@/app/(dashboard)/admin/actions";
 import type { AdminUser } from "@/app/(dashboard)/admin/actions";
 import type { UserRole } from "@/lib/roles";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 const ALL_ROLES = [
   { value: "admin", label: "Administrator", group: "Administration" },
@@ -299,6 +300,7 @@ export function BulkCreateModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

@@ -1,6 +1,8 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { rfcPrependCommentSql } from "@/lib/rfc-comments";
+import { badDate } from "@/lib/import-parse";
 import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
 import { logAction } from "@/lib/activity-log";
@@ -70,10 +72,14 @@ function resolveTeamId(
 
 /** Convert plain-text import comment to JSON array format */
 function commentToJson(text: string | null): string | null {
+  const note = commentToNote(text);
+  return note ? `[${note}]` : null;
+}
+
+/** One import comment as a JSON object string, for adding to a thread. */
+function commentToNote(text: string | null): string | null {
   if (!text?.trim()) return null;
-  return JSON.stringify([
-    { author: "Import", date: new Date().toISOString(), content: text.trim() },
-  ]);
+  return JSON.stringify({ author: "Import", date: new Date().toISOString(), content: text.trim() });
 }
 
 export async function importRfcData(
@@ -130,6 +136,18 @@ export async function importRfcData(
       continue;
     }
 
+    // A date Postgres would reject is reported, not left to stop the import. [HSLD-13-ST71]
+    const dateErr = badDate({
+      entry_date: rec.entry_date,
+      hearing_date: rec.hearing_date,
+      date_signed: rec.date_signed,
+      date_received: rec.date_received,
+    });
+    if (dateErr) {
+      errors.push(`Row ${rowNum} (${rec.client_name.trim()}): ${dateErr}`);
+      continue;
+    }
+
     const mrTeamId = resolveTeamId(rec.mr_team_name, teamMap);
 
     // Normalize method_received typos
@@ -154,25 +172,40 @@ export async function importRfcData(
     }
 
     if (existingId && mode === "update") {
-      await db.query(
-        `UPDATE mr_rfc SET
-           entry_date = $1, mr_team_id = $2, date_signed = $3,
-           mycase_link = $4, method_received = $5, date_received = $6,
-           filed_to_oho = $7, approved_by_tl = $8, comments = $9, updated_at = NOW()
-         WHERE id = $10`,
-        [
-          rec.entry_date || null,
-          mrTeamId,
-          rec.date_signed || null,
-          rec.mycase_link || null,
-          methodReceived || null,
-          rec.date_received || null,
-          rec.filed_to_oho,
-          rec.approved_by_tl,
-          commentToJson(rec.comments),
-          existingId,
-        ],
-      );
+      // [HSLD-13-ST71] A blank cell keeps the stored value, the sheet's comment
+      // is added to the thread (newest first, as addRfcComment does) instead of
+      // replacing it, and a failed row is reported instead of stopping the import.
+      const note = commentToNote(rec.comments);
+      try {
+        await db.query(
+          `UPDATE mr_rfc SET
+             entry_date = COALESCE($1, entry_date),
+             mr_team_id = COALESCE($2, mr_team_id),
+             date_signed = COALESCE($3, date_signed),
+             mycase_link = COALESCE($4, mycase_link),
+             method_received = COALESCE($5, method_received),
+             date_received = COALESCE($6, date_received),
+             filed_to_oho = $7, approved_by_tl = $8,
+             comments = ${rfcPrependCommentSql("$9", true)},
+             updated_at = NOW()
+           WHERE id = $10`,
+          [
+            rec.entry_date || null,
+            mrTeamId,
+            rec.date_signed || null,
+            rec.mycase_link || null,
+            methodReceived || null,
+            rec.date_received || null,
+            rec.filed_to_oho,
+            rec.approved_by_tl,
+            note,
+            existingId,
+          ],
+        );
+      } catch (err) {
+        errors.push(`Row ${rowNum} (${rec.client_name.trim()}): ${(err as Error).message}`);
+        continue;
+      }
       updatedEntries.push({
         row: rowNum,
         id: existingId,

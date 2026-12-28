@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { X, Trash2, Loader2, AlertTriangle } from "lucide-react";
 import { unassignAll, getUnassignPreview } from "@/app/(dashboard)/actions";
 import type { UnassignPreviewRow } from "@/app/(dashboard)/actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 function fmtTime(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -151,6 +152,7 @@ export function UnassignAllModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-175 rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}

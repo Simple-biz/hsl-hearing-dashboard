@@ -25,6 +25,7 @@ import {
   fetchRawHearingsForCompare,
   fetchHearingsForCompare,
 } from "./actions";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
 const COLUMN_MAP: Record<string, string> = {
@@ -869,6 +870,7 @@ export function ImportRawClient({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           onClick={() => setShowCheck(false)}
         >
+          <EscapeToClose onClose={() => setShowCheck(false)} />
           <div
             className="w-full max-w-4xl max-h-[85vh] flex flex-col rounded-xl border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}

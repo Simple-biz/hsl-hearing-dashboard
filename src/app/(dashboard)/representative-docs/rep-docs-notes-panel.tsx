@@ -12,6 +12,7 @@ import {
   type RepDocsNoteEntry,
 } from "./actions";
 import { toast } from "sonner";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 interface Props {
   row: RepDocsRow | null;
@@ -65,14 +66,8 @@ export function RepDocsNotesPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [row?.id]);
 
-  // Close on Escape
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Close on Escape (only when this is the top overlay) [HSLD-13-ST81]
+  useEscapeKey(onClose, !!row);
 
   // Close on outside click
   useEffect(() => {
@@ -106,18 +101,28 @@ export function RepDocsNotesPanel({
   const handleDeleteNote = useCallback(
     async (index: number) => {
       if (!row) return;
+      if (!confirm("Delete this note? This cannot be undone.")) return; // [HSLD-13-ST79]
       try {
-        const r = await deleteRepDocsNote(row.id, index);
+        const target = notes[index];
+        const r = await deleteRepDocsNote(
+          row.id,
+          index,
+          target ? { date: target.date, user: target.user, note: target.note } : undefined,
+        );
         if (r.success && r.notes) {
           setNotes(r.notes);
           onSaved(row.id, r.notes);
           toast.success("Note deleted");
+        } else if (r.notes) {
+          // Someone changed the notes meanwhile: show the current list. [HSLD-13-ST73]
+          setNotes(r.notes);
+          toast.error(r.error ?? "Note not deleted");
         }
       } catch {
         toast.error("Failed to delete note");
       }
     },
-    [row, onSaved],
+    [row, onSaved, notes],
   );
 
   if (!row || !anchorRect) return null;
@@ -236,6 +241,7 @@ export function RepDocsNotesPanel({
                     </div>
                     <button
                       onClick={() => handleDeleteNote(i)}
+                      aria-label="Delete note"
                       className="rounded p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     >
                       <Trash className="h-3 w-3" />

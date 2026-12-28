@@ -18,6 +18,7 @@ import {
   previewRepDocsImport,
   type RepDocsImportPreview,
 } from "@/app/(dashboard)/representative-docs/import-action";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 type Step = "upload" | "preview" | "result";
 
@@ -102,6 +103,7 @@ export function RepDocsImportModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className={cn(
           "w-full rounded-xl border bg-card shadow-2xl flex flex-col max-h-[90vh]",

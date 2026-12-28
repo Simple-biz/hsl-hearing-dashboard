@@ -19,6 +19,7 @@ import type { PostHrgDevRow } from "./actions";
 import type { UserRole } from "@/lib/roles";
 import { RepHistoryModal } from "@/components/modals/rep-history-modal";
 import { HearingAuditTrailModal } from "@/components/modals/hearing-audit-trail-modal";
+import { useEscapeKey } from "@/hooks/use-escape-key";
 
 const RECORD_TYPE_OPTIONS = ["MR", "POST_HRG", "REP"] as const;
 const RECORD_TYPE_COLORS: Record<string, { bg: string; color: string }> = {
@@ -275,13 +276,7 @@ export function PostHrgDetailPanel({
   const [showRepHistory, setShowRepHistory] = useState(false);
   const [showAuditTrail, setShowAuditTrail] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeKey(onClose, !!row); // [HSLD-13-ST81]
 
   useEffect(() => {
     if (row) {

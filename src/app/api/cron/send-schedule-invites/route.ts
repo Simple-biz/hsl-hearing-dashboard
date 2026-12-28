@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { getScheduleDeadline } from "@/lib/schedule-deadline";
 import { randomPassword } from "@/lib/random-password";
 import { sqlStartNY, todayInNewYork } from "@/lib/timezone";
+import { withCronLock } from "@/lib/cron-claim";
 
 // One bcrypt hash plus one webhook call per rep takes ~5s, mostly waiting
 // on n8n. Run one after another, ~59 reps passed Vercel's 300s default and
@@ -178,13 +179,28 @@ export async function GET(request: Request) {
       const passwordHash = await bcryptjs.hash(password, 10);
 
       // Insert new token switched off. The rep's existing link keeps
-      // working until this one is confirmed sent.
-      const { rows: inserted } = await db.query(
-        `INSERT INTO rep_schedule_tokens (rep_id, token, password_hash, is_active, expires_at)
-         VALUES ($1, $2, $3, false, NULL) RETURNING id`,
-        [rep.id, token, passwordHash],
-      );
-      const newTokenId = inserted[0].id;
+      // working until this one is confirmed sent. The insert is also the
+      // claim: under a lock on this rep, it is made only if no run has sent
+      // this month's invite or is sending it now (an unconfirmed token from
+      // the last 30 minutes), so a cron delivered twice emails the rep once.
+      // A single-rep run always sends. [HSLD-13-ST74]
+      const newTokenId = await withCronLock(`schedule-invite:${rep.id}`, async (q) => {
+        const { rows } = await q(
+          `INSERT INTO rep_schedule_tokens (rep_id, token, password_hash, is_active, expires_at)
+           SELECT $1, $2, $3, false, NULL
+            WHERE $4::boolean OR NOT EXISTS (
+              SELECT 1 FROM rep_schedule_tokens
+               WHERE rep_id = $1 AND created_at >= ${sqlStartNY("month")}
+                 AND (is_active OR created_at > NOW() - INTERVAL '30 minutes'))
+           RETURNING id`,
+          [rep.id, token, passwordHash, Boolean(onlyRepId)],
+        );
+        return (rows[0]?.id as number | undefined) ?? null;
+      });
+      if (newTokenId == null) {
+        alreadySent++;
+        return;
+      }
 
       const scheduleUrl = `${baseUrl}/schedule/${token}`;
       const toEmail = testEmail || rep.email;

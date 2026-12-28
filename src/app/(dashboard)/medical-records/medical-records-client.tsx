@@ -27,7 +27,7 @@ import {
   AlertTriangle,
   Search,
 } from "lucide-react";
-import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
+import { cn, exportToCsv, fetchAllPages, keyActivate } from "@/lib/utils";
 import { todayInNewYork } from "@/lib/timezone";
 import type { UserRole } from "./types";
 import { applyMrPatch } from "./types";
@@ -64,6 +64,7 @@ import { ActivityLogModal } from "@/components/modals/activity-log-modal";
 import { PAGE_ACTION_SCOPES } from "@/lib/activity-avatar";
 import { MedicalRecordsDetailPanel } from "./medical-records-detail-panel";
 import { optionColorStyle, teamHex } from "@/lib/option-color";
+import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -706,6 +707,7 @@ function WorksheetLinkModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-md rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -890,6 +892,7 @@ function WithdrawnModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onClick={onClose}
     >
+      <EscapeToClose onClose={onClose} />
       <div
         className="w-full max-w-5xl max-h-[88vh] flex flex-col rounded-xl border bg-card shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -1274,6 +1277,7 @@ function HearingRow({
           return;
         onRowClick(h);
       }}
+      {...keyActivate(() => onRowClick(h))}
     >
       {/* Month — blank spacer in data rows */}
       <div />
@@ -1775,6 +1779,7 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
   // ── Refresh round robin every 30s ─────────────────────────────────────────
   useEffect(() => {
     const id = setInterval(async () => {
+      if (document.hidden) return; // [HSLD-13-ST80] no polling in a hidden tab
       const rr = await getRoundRobinState();
       setRoundRobin(rr);
     }, 30_000);

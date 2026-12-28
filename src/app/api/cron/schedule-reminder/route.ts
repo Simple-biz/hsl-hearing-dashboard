@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getScheduleDeadline, daysUntilScheduleDeadline } from "@/lib/schedule-deadline";
 import { todayInNewYork } from "@/lib/timezone";
+import { withCronLock } from "@/lib/cron-claim";
 
 /**
  * Schedule Lock Reminder Cron
@@ -76,6 +77,7 @@ export async function GET(request: Request) {
   const testEmail = process.env.CRON_TEST_EMAIL || null;
 
   let sent = 0;
+  let alreadySent = 0;
   let alreadyLocked = 0;
   let failed = 0;
   const errors: string[] = [];
@@ -123,6 +125,7 @@ export async function GET(request: Request) {
       const lastDay = `${monthData.month}-${String(lastDayDate.getDate()).padStart(2, "0")}`;
 
       for (const rep of reps) {
+        let claimId: number | null = null;
         try {
           // Check if rep already locked schedule for this month
           const { rows: lockCheck } = await db.query(
@@ -152,6 +155,36 @@ export async function GET(request: Request) {
 
           // Send minimal reminder via n8n
           if (webhookUrl) {
+            // Claim this rep's reminder for today before sending: the
+            // "sent" log line is written first as "sending" and switched to
+            // "sent" after n8n accepts it, so a cron delivered twice or run
+            // again sends once, a failed send is given back, and a claim cut
+            // off mid-send can be retaken after 15 minutes. Test mode skips
+            // the claim. [HSLD-13-ST74]
+            const sentLine = `Sent ${monthData.daysRemaining}-day schedule reminder to ${rep.name} for ${monthData.monthName} [rep ${rep.id}, ${todayInNewYork()}]`;
+            claimId = testEmail
+              ? null
+              : await withCronLock(`schedule-reminder:${rep.id}`, async (q) => {
+                  const { rows } = await q(
+                    `INSERT INTO activity_log (user_id, action, description)
+                     SELECT NULL, 'schedule_reminder_sending', $1
+                      WHERE NOT EXISTS (
+                        SELECT 1 FROM activity_log
+                         WHERE description = $1
+                           AND created_at > NOW() - INTERVAL '2 days'
+                           AND (action = 'schedule_reminder_sent'
+                                OR (action = 'schedule_reminder_sending'
+                                    AND created_at > NOW() - INTERVAL '15 minutes')))
+                     RETURNING id`,
+                    [sentLine],
+                  );
+                  return (rows[0]?.id as number | undefined) ?? -1;
+                });
+            if (claimId === -1) {
+              alreadySent++;
+              continue;
+            }
+
             const headers: Record<string, string> = {
               "Content-Type": "application/json",
             };
@@ -182,19 +215,27 @@ export async function GET(request: Request) {
 
             if (response.ok) {
               sent++;
-              await db.query(
-                "INSERT INTO activity_log (user_id, action, description) VALUES (NULL, $1, $2)",
-                [
-                  "schedule_reminder_sent",
-                  `Sent ${monthData.daysRemaining}-day schedule reminder to ${rep.name} for ${monthData.monthName}`,
-                ],
-              );
+              if (claimId) {
+                await db.query(
+                  "UPDATE activity_log SET action = 'schedule_reminder_sent' WHERE id = $1",
+                  [claimId],
+                );
+              } else {
+                await db.query(
+                  "INSERT INTO activity_log (user_id, action, description) VALUES (NULL, $1, $2)",
+                  ["schedule_reminder_sent", sentLine],
+                );
+              }
             } else {
+              await db.query("DELETE FROM activity_log WHERE id = $1", [claimId]);
               failed++;
               errors.push(`${rep.name}: HTTP ${response.status}`);
             }
           }
         } catch (e) {
+          // A send that threw gives its claim back. [HSLD-13-ST74]
+          if (claimId && claimId > 0)
+            await db.query("DELETE FROM activity_log WHERE id = $1", [claimId]).catch(() => {});
           failed++;
           errors.push(
             `${rep.name}: ${e instanceof Error ? e.message : "Unknown"}`,
@@ -207,13 +248,14 @@ export async function GET(request: Request) {
       "INSERT INTO activity_log (user_id, action, description) VALUES (NULL, $1, $2)",
       [
         "schedule_reminder_cron",
-        `Schedule reminder cron: ${sent} sent, ${alreadyLocked} already locked, ${failed} failed`,
+        `Schedule reminder cron: ${sent} sent, ${alreadySent} already sent today, ${alreadyLocked} already locked, ${failed} failed`,
       ],
     );
 
     return NextResponse.json({
       success: true,
       sent,
+      alreadySent,
       alreadyLocked,
       failed,
       errors: errors.length > 0 ? errors : undefined,
