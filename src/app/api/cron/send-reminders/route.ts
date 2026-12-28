@@ -98,6 +98,8 @@ export async function GET(request: Request) {
                SELECT 1 FROM hearing_reminders hr
                WHERE hr.hearing_id = h.id
                  AND hr.reminder_type::text = $2
+                 -- sent, or claimed by a run in the last 15 minutes [HSLD-13-ST74]
+                 AND (hr.sent_to_email <> '' OR hr.sent_at > NOW() - INTERVAL '15 minutes')
              )
            ORDER BY h.converted_time_est ASC`,
           [targetDateStr, interval.type],
@@ -115,13 +117,17 @@ export async function GET(request: Request) {
           }
 
           // Claim first: the unique (hearing_id, reminder_type) key lets only
-          // one run send this reminder; a failed send gives the claim back
-          // so the next run retries it. [HSLD-13-ST74]
+          // one run send this reminder. The claim is "pending" (empty
+          // sent_to_email) until n8n accepts the send; a failed send gives it
+          // back, and a pending claim cut off mid-send can be retaken after
+          // 15 minutes. [HSLD-13-ST74]
           const { rowCount: claimed } = await db.query(
             `INSERT INTO hearing_reminders (hearing_id, reminder_type, sent_at, sent_to_email)
-             VALUES ($1, $2::reminder_type_enum, NOW(), $3)
-             ON CONFLICT (hearing_id, reminder_type) DO NOTHING`,
-            [hearing.id, interval.type, hearing.rep_email],
+             VALUES ($1, $2::reminder_type_enum, NOW(), '')
+             ON CONFLICT (hearing_id, reminder_type) DO UPDATE SET sent_at = NOW()
+              WHERE hearing_reminders.sent_to_email = ''
+                AND hearing_reminders.sent_at < NOW() - INTERVAL '15 minutes'`,
+            [hearing.id, interval.type],
           );
           if (!claimed) {
             skipped++;
@@ -129,7 +135,8 @@ export async function GET(request: Request) {
           }
           const unclaim = () =>
             db.query(
-              `DELETE FROM hearing_reminders WHERE hearing_id = $1 AND reminder_type = $2::reminder_type_enum`,
+              `DELETE FROM hearing_reminders
+                WHERE hearing_id = $1 AND reminder_type = $2::reminder_type_enum AND sent_to_email = ''`,
               [hearing.id, interval.type],
             );
 
@@ -176,6 +183,11 @@ export async function GET(request: Request) {
             });
 
             if (response.ok) {
+              await db.query(
+                `UPDATE hearing_reminders SET sent_at = NOW(), sent_to_email = $3
+                  WHERE hearing_id = $1 AND reminder_type = $2::reminder_type_enum`,
+                [hearing.id, interval.type, hearing.rep_email],
+              );
               sent++;
             } else {
               await unclaim();

@@ -186,7 +186,7 @@ export async function importRfcData(
              method_received = COALESCE($5, method_received),
              date_received = COALESCE($6, date_received),
              filed_to_oho = $7, approved_by_tl = $8,
-             comments = ${rfcPrependCommentSql("$9")},
+             comments = ${rfcPrependCommentSql("$9", true)},
              updated_at = NOW()
            WHERE id = $10`,
           [

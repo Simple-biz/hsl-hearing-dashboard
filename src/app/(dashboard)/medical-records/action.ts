@@ -741,8 +741,10 @@ export async function updateMrStatus(
 
 export async function updateHearingDecisionStatus(
   hearingId: number,
-  status: string,
+  picked: string,
 ): Promise<{ success: boolean }> {
+  // "— Status —" sends ""; store NULL, as the dashboard does. [HSLD-13-ST72]
+  const status = picked || null;
   const { requireFieldAccess } = await import("@/lib/field-access");
   await requireFieldAccess("medical_records", "hearing_decision_status");
   const { rows: before } = await db.query(
@@ -764,7 +766,7 @@ export async function updateHearingDecisionStatus(
   }
 
   // If this is a withdrawal-type decision, push a notification for the MR bell
-  const isWithdrawal = status.startsWith("Withdrawal") || status === "WD CLMT DECEASED" || status === "Dismissal";
+  const isWithdrawal = !!status?.startsWith("Withdrawal") || status === "WD CLMT DECEASED" || status === "Dismissal";
   const isPostHrg    = status === "Post HRG Review/ Dev";
 
   if (isWithdrawal || isPostHrg) {

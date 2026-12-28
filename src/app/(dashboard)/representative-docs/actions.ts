@@ -1057,10 +1057,12 @@ async function writeRepDocsNotes(
       [JSON.stringify(notes), repDocsId, raw == null ? null : JSON.stringify(raw)],
     );
     if (rowCount) return notes;
-    ({ rows: [{ notes: raw }] } = await db.query(
+    const { rows } = await db.query(
       `SELECT notes FROM representative_docs WHERE id = $1`,
       [repDocsId],
-    ));
+    );
+    if (!rows[0]) throw new Error("Row not found");
+    raw = rows[0].notes;
   }
   throw new Error("Notes changed while saving; try again");
 }
