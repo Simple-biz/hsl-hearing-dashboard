@@ -54,7 +54,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     mountedRef.current = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- initial load plus the bell's polling; refresh sets its own loading flag [HSLD-FR2-ST1]
     refresh();
-    const id = setInterval(refresh, POLL_INTERVAL);
+    const id = setInterval(() => { if (!document.hidden) void refresh(); }, POLL_INTERVAL);
     return () => {
       mountedRef.current = false;
       clearInterval(id);

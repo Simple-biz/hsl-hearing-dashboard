@@ -303,7 +303,7 @@ function HearingReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -791,7 +791,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -823,7 +823,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
@@ -858,7 +858,7 @@ function PhdInternalReview({
       }
     };
     poll();
-    const id = setInterval(poll, 8000);
+    const id = setInterval(() => { if (!document.hidden) void poll(); }, 8000);
     return () => {
       active = false;
       clearInterval(id);
