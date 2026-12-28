@@ -1039,6 +1039,32 @@ function parseRepDocsNotes(raw: unknown): RepDocsNoteEntry[] {
   }));
 }
 
+/** Apply `change` to the row's notes and save them only if nobody wrote in
+ *  between, re-reading up to 3 times (as the import's note append does).
+ *  `change` returns false to save nothing. Returns the notes as saved. */
+async function writeRepDocsNotes(
+  repDocsId: number,
+  firstRaw: unknown,
+  change: (notes: RepDocsNoteEntry[]) => boolean,
+): Promise<RepDocsNoteEntry[]> {
+  let raw = firstRaw;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const notes = parseRepDocsNotes(raw);
+    if (!change(notes)) return notes;
+    const { rowCount } = await db.query(
+      `UPDATE representative_docs SET notes = $1::jsonb, updated_at = NOW()
+        WHERE id = $2 AND notes IS NOT DISTINCT FROM $3::jsonb`,
+      [JSON.stringify(notes), repDocsId, raw == null ? null : JSON.stringify(raw)],
+    );
+    if (rowCount) return notes;
+    ({ rows: [{ notes: raw }] } = await db.query(
+      `SELECT notes FROM representative_docs WHERE id = $1`,
+      [repDocsId],
+    ));
+  }
+  throw new Error("Notes changed while saving; try again");
+}
+
 export async function addRepDocsNote(
   repDocsId: number,
   noteText: string,
@@ -1056,18 +1082,17 @@ export async function addRepDocsNote(
   );
   if (!rows[0]) return { success: false, error: "Row not found" };
 
-  const notes = parseRepDocsNotes(rows[0].notes);
   const newNote: RepDocsNoteEntry = {
     user: userName,
     date: new Date().toISOString(),
     note: noteText,
   };
-  notes.unshift(newNote);
-
-  await db.query(
-    `UPDATE representative_docs SET notes = $1::jsonb, updated_at = NOW() WHERE id = $2`,
-    [JSON.stringify(notes), repDocsId],
-  );
+  // Write only if the notes are unchanged since the read, re-reading up to
+  // 3 times, so two notes added at once are both kept. [HSLD-13-ST73]
+  const notes = await writeRepDocsNotes(repDocsId, rows[0].notes, (n) => {
+    n.unshift(newNote);
+    return true;
+  });
 
   await logAction(
     "rep_docs_field_updated",
@@ -1081,6 +1106,7 @@ export async function addRepDocsNote(
 export async function deleteRepDocsNote(
   repDocsId: number,
   noteIndex: number,
+  expected?: { date: string; user: string; note: string },
 ) {
   await requireAnyPage("representative_docs");
   await requireAuth();
@@ -1094,17 +1120,26 @@ export async function deleteRepDocsNote(
   );
   if (!rows[0]) return { success: false, error: "Row not found", notes: null };
 
-  const notes = parseRepDocsNotes(rows[0].notes);
-  if (noteIndex < 0 || noteIndex >= notes.length) {
-    return { success: false, error: "Invalid note index", notes };
+  // Find the chosen note by its date, author and text, not its place in the list,
+  // which moves when someone adds a note; write only if unchanged. [HSLD-13-ST73]
+  let found = true;
+  const notes = await writeRepDocsNotes(repDocsId, rows[0].notes, (n) => {
+    const i = expected
+      ? n.findIndex(
+          (x) => x.date === expected.date && x.user === expected.user && x.note === expected.note,
+        )
+      : noteIndex;
+    found = i >= 0 && i < n.length;
+    if (found) n.splice(i, 1);
+    return found;
+  });
+  if (!found) {
+    return {
+      success: false,
+      error: "This note changed since you opened it. Refresh and try again.",
+      notes,
+    };
   }
-
-  notes.splice(noteIndex, 1);
-
-  await db.query(
-    `UPDATE representative_docs SET notes = $1::jsonb, updated_at = NOW() WHERE id = $2`,
-    [JSON.stringify(notes), repDocsId],
-  );
 
   await logAction(
     "rep_docs_field_updated",

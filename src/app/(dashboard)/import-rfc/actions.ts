@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/db";
+import { rfcPrependCommentSql } from "@/lib/rfc-comments";
 import { badDate } from "@/lib/import-parse";
 import { requireAnyPage } from "@/lib/action-guards";
 import { getSession } from "@/lib/session";
@@ -185,12 +186,7 @@ export async function importRfcData(
              method_received = COALESCE($5, method_received),
              date_received = COALESCE($6, date_received),
              filed_to_oho = $7, approved_by_tl = $8,
-             comments = CASE
-               WHEN $9::text IS NULL THEN comments
-               WHEN comments IS NULL OR comments = '' OR comments = '[]' THEN ('[' || $9 || ']')
-               WHEN comments LIKE '[{%' THEN ('[' || $9 || ',' || substring(comments from 2))
-               ELSE comments
-             END,
+             comments = ${rfcPrependCommentSql("$9")},
              updated_at = NOW()
            WHERE id = $10`,
           [
