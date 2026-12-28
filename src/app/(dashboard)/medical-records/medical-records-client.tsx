@@ -1775,6 +1775,7 @@ export function MrPivotClient({ userRole, userName, ...data }: Props) {
   // ── Refresh round robin every 30s ─────────────────────────────────────────
   useEffect(() => {
     const id = setInterval(async () => {
+      if (document.hidden) return; // [HSLD-13-ST80] no polling in a hidden tab
       const rr = await getRoundRobinState();
       setRoundRobin(rr);
     }, 30_000);

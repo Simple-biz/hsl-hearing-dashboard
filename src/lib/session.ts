@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
@@ -5,10 +6,10 @@ import { authOptions } from "@/lib/auth";
 /**
  * Get the current authenticated session.
  * Returns null if not authenticated.
+ * Read once per request: every guard on a page shares the result, and the
+ * role is still re-read from the database on each new request. [HSLD-13-ST80]
  */
-export async function getSession() {
-  return getServerSession(authOptions);
-}
+export const getSession = cache(() => getServerSession(authOptions));
 
 /**
  * Require authentication — redirects to /login if not authenticated.

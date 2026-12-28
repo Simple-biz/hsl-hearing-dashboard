@@ -734,7 +734,7 @@ export function RepresentativeDocsClient({
     };
 
     checkCount(); // initial check on mount
-    const interval = setInterval(checkCount, POLL_MS);
+    const interval = setInterval(() => { if (!document.hidden) void checkCount(); }, POLL_MS);
     return () => clearInterval(interval);
   }, [lastSeenAt, reload]);
 

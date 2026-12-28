@@ -28,7 +28,7 @@ export function RfcCommentModal({
   // Initial load + poll every 8s
   useEffect(() => {
     fetchComments();
-    const interval = setInterval(fetchComments, 8000);
+    const interval = setInterval(() => { if (!document.hidden) void fetchComments(); }, 8000);
     return () => clearInterval(interval);
   }, [fetchComments]);
 
