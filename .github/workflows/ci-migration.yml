@@ -165,3 +165,16 @@ jobs:
         env:
           DATABASE_URL: ${{ steps.create-branch.outputs.db_url }}
         run: npm run db:status
+
+      # Flow tests: the built app runs on this PR's Neon branch and
+      # scripts/flow-tests sign in as temporary users and call server actions.
+      # Test names only reach the log, never row data. [HSLD-13-ST75]
+      - name: Flow tests
+        env:
+          DATABASE_URL: ${{ steps.create-branch.outputs.db_url }}
+          NEXTAUTH_URL: http://localhost:3000
+        run: |
+          export NEXTAUTH_SECRET="$(openssl rand -hex 32)"
+          npm run build
+          npm run start > /dev/null 2>&1 &
+          npm run test:flow
