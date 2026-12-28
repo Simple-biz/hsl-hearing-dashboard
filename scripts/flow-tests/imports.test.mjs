@@ -22,9 +22,8 @@ after(async () => {
     await db.query("DELETE FROM hearings WHERE claimant LIKE 'ZZ FLOW%'"); // history rows cascade
     await db.query("DELETE FROM mr_rfc WHERE client_name LIKE 'ZZ FLOW%'");
     await db.query("DELETE FROM mr_patient_portal WHERE client_name LIKE 'ZZ FLOW%'");
-    await u?.cleanup();
   } finally {
-    await db.end();
+    try { await u?.cleanup(); } finally { await db.end(); } // [HSLD-03-PR27] the temp admin goes even if a DELETE fails
   }
 });
 

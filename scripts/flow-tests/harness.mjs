@@ -105,15 +105,12 @@ export function client() {
 export async function tempUser(role, pages = {}) {
   const tag = randomBytes(4).toString("hex");
   const email = `flow-${tag}@example.test`;
-  const password = `Flow-${tag}-pass!`;
+  const password = `Flow-${randomBytes(12).toString("hex")}!`; // [HSLD-03-PR27] not guessable from the email
   const { rows } = await db.query(
     "INSERT INTO users(email,password_hash,full_name,role,is_active) VALUES($1,$2,$3,$4,true) RETURNING id",
     [email, await bcrypt.hash(password, 10), `Flow Test ${tag}`, role],
   );
   const id = rows[0].id;
-  for (const [page, can] of Object.entries(pages))
-    await db.query("INSERT INTO user_page_access(user_id,page_key,can_access) VALUES($1,$2,$3)", [id, page, can]);
-
   const c = client();
   const cleanup = async () => {
     await db.query("DELETE FROM activity_log WHERE user_id = $1", [id]);
@@ -121,6 +118,8 @@ export async function tempUser(role, pages = {}) {
   };
 
   try {
+    for (const [page, can] of Object.entries(pages)) // [HSLD-03-PR27] inside the try, so a failure still cleans up
+      await db.query("INSERT INTO user_page_access(user_id,page_key,can_access) VALUES($1,$2,$3)", [id, page, can]);
     const csrf = await fetch(BASE + "/api/auth/csrf");
     c.keep(csrf);
     const { csrfToken } = await csrf.json();
