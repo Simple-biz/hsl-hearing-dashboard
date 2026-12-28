@@ -745,11 +745,23 @@ export async function updateHearingDecisionStatus(
 ): Promise<{ success: boolean }> {
   const { requireFieldAccess } = await import("@/lib/field-access");
   await requireFieldAccess("medical_records", "hearing_decision_status");
+  const { rows: before } = await db.query(
+    `SELECT hearing_decision_status, claimant FROM hearings WHERE id = $1`,
+    [hearingId],
+  );
   await db.query(
     `UPDATE hearings SET hearing_decision_status = $1 WHERE id = $2`,
     [status, hearingId],
   );
   await logActionAfterSave("decision_status_updated", `Decision status updated to "${status}" for Hearing #${hearingId}`, hearingId);
+
+  // Rep Docs, Post HRG PH Status and the terminal auto-close, as the
+  // dashboard runs them. [HSLD-13-ST72]
+  const oldStatus = before[0]?.hearing_decision_status ?? null;
+  if (before.length && status !== oldStatus) {
+    const { syncDecisionFollowOns } = await import("@/lib/rep-docs-decision-sync");
+    await syncDecisionFollowOns(hearingId, status, oldStatus, before[0].claimant ?? `Hearing #${hearingId}`);
+  }
 
   // If this is a withdrawal-type decision, push a notification for the MR bell
   const isWithdrawal = status.startsWith("Withdrawal") || status === "WD CLMT DECEASED" || status === "Dismissal";
@@ -881,6 +893,9 @@ export async function assignJeromeUrgent(): Promise<{
   count: number;
 }> {
   await requireAnyPage("medical_records");
+  // Bulk team assign needs the same right as setting one team. [HSLD-13-ST72]
+  const { requireFieldAccess } = await import("@/lib/field-access");
+  await requireFieldAccess("medical_records", "mr_team_id");
   const jerome = await db.query(`
     SELECT id FROM mr_teams WHERE team_name ILIKE '%jerome%' AND is_active = true LIMIT 1
   `);

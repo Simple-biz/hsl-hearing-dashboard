@@ -326,6 +326,26 @@ export async function addRfcEntry(
     if (!canAssign) teamId = null;
   }
 
+  // Same silent downgrade for the two status ticks, which the inline edit
+  // guards with `update_status`. [HSLD-13-ST72]
+  let filedToOho = input.filed_to_oho ?? false;
+  let approvedByTl = input.approved_by_tl ?? false;
+  if ((filedToOho || approvedByTl) && session?.user?.id) {
+    const role = (session.user.role ?? "mr_agent") as Parameters<
+      typeof canUserEditField
+    >[1];
+    const canStatus = await canUserEditField(
+      Number(session.user.id),
+      role,
+      "rfc",
+      "update_status",
+    );
+    if (!canStatus) {
+      filedToOho = false;
+      approvedByTl = false;
+    }
+  }
+
   // Convert initial comment text to JSON array format
   let commentsJson: string | null = null;
   if (input.comments?.trim()) {
@@ -370,8 +390,8 @@ export async function addRfcEntry(
       input.mycase_link || null,
       input.method_received || null,
       input.date_received || null,
-      input.filed_to_oho ?? false,
-      input.approved_by_tl ?? false,
+      filedToOho,
+      approvedByTl,
       commentsJson,
       createdBy,
     ],
@@ -423,6 +443,25 @@ export async function updateRfcEntry(
         "assign_team",
       );
       if (!canAssign) input = { ...input, mr_team_id: undefined };
+    }
+  }
+
+  // Same for the two status ticks: the inline edit needs `update_status`,
+  // so the full edit form does too. [HSLD-13-ST72]
+  if (input.filed_to_oho !== undefined || input.approved_by_tl !== undefined) {
+    const session = await getSession();
+    if (session?.user?.id) {
+      const role = (session.user.role ?? "mr_agent") as Parameters<
+        typeof canUserEditField
+      >[1];
+      const canStatus = await canUserEditField(
+        Number(session.user.id),
+        role,
+        "rfc",
+        "update_status",
+      );
+      if (!canStatus)
+        input = { ...input, filed_to_oho: undefined, approved_by_tl: undefined };
     }
   }
 
