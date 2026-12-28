@@ -7,6 +7,9 @@ import { db, tempUser, waitForApp } from "./harness.mjs";
 let hearingId;
 before(async () => {
   await waitForApp();
+  // `next dev` adds a page's actions to the manifest only once the page compiles.
+  const w = await tempUser("system_admin");
+  try { await (await w.get("/")).text(); } finally { await w.cleanup(); }
   hearingId = (await db.query("SELECT id FROM hearings ORDER BY id LIMIT 1")).rows[0]?.id;
   assert.ok(hearingId, "the database has no hearings");
 });

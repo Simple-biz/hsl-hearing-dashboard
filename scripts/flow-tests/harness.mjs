@@ -38,7 +38,7 @@ export async function waitForApp(seconds = 120) {
 
 /**
  * Creates a temporary user with `role` (and page grants, e.g. { import_rfc: true }),
- * signs it in and returns { id, email, call, get, cleanup }. Always call cleanup in finally.
+ * signs it in and returns { id, email, call, get, post, cleanup }. Always call cleanup in finally.
  */
 export async function tempUser(role, pages = {}) {
   const tag = randomBytes(4).toString("hex");
@@ -110,6 +110,12 @@ export async function tempUser(role, pages = {}) {
     return { error: `Unreadable reply (${r.status})` };
   };
   const get = (path) => fetch(BASE + path, { headers: { cookie: cookie() }, redirect: "manual" });
+  // [HSLD-13-ST76] The import API routes take a signed-in JSON POST.
+  const post = (path, json) => fetch(BASE + path, {
+    method: "POST", redirect: "manual",
+    headers: { "content-type": "application/json", cookie: cookie() },
+    body: JSON.stringify(json),
+  });
 
-  return { id, email, call, get, cleanup };
+  return { id, email, call, get, post, cleanup };
 }
