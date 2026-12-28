@@ -13,7 +13,7 @@ import {
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, keyActivate, ariaSort } from "@/lib/utils";
 import {
   fetchWinRateData,
   type WinRateRow,
@@ -476,6 +476,8 @@ export function WinRateModal({ open, onClose, allReps }: Props) {
                           col.align === "center" ? "text-center" : "text-left",
                         )}
                         onClick={() => handleSort(col.key)}
+                        {...keyActivate(() => handleSort(col.key))}
+                        aria-sort={ariaSort(sortKey === col.key, sortDir)}
                       >
                         <div
                           className={cn(

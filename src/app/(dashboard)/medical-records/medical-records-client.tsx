@@ -27,7 +27,7 @@ import {
   AlertTriangle,
   Search,
 } from "lucide-react";
-import { cn, exportToCsv, fetchAllPages } from "@/lib/utils";
+import { cn, exportToCsv, fetchAllPages, keyActivate } from "@/lib/utils";
 import { todayInNewYork } from "@/lib/timezone";
 import type { UserRole } from "./types";
 import { applyMrPatch } from "./types";
@@ -1277,6 +1277,7 @@ function HearingRow({
           return;
         onRowClick(h);
       }}
+      {...keyActivate(() => onRowClick(h))}
     >
       {/* Month — blank spacer in data rows */}
       <div />
