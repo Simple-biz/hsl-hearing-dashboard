@@ -138,25 +138,9 @@ export async function GET(request: Request) {
           const defaultAvailable = getDefaultAvailable(rep.rep_type);
           const defaultStatus = defaultAvailable ? "AVAILABLE" : "UNAVAILABLE";
 
-          // Lock existing records
-          await db.query(
-            `UPDATE rep_availability SET schedule_locked = true
-             WHERE rep_id = $1 AND availability_date BETWEEN $2 AND $3`,
-            [rep.id, firstDay, lastDay],
-          );
-
-          // Get existing dates to skip
-          const { rows: existingRows } = await db.query(
-            `SELECT availability_date::text FROM rep_availability
-             WHERE rep_id = $1 AND availability_date BETWEEN $2 AND $3`,
-            [rep.id, firstDay, lastDay],
-          );
-          const existingDates = new Set(
-            existingRows.map((r) => r.availability_date),
-          );
-
-          // Insert default records for missing business days
-          let datesAdded = 0;
+          // Business days still to come; the statement below skips the ones
+          // the rep already has.
+          const candidateDates: string[] = [];
           for (let day = 1; day <= daysInMonth; day++) {
             const dateStr = `${targetMonth}-${String(day).padStart(2, "0")}`;
             const dateObj = new Date(
@@ -167,20 +151,40 @@ export async function GET(request: Request) {
 
             // Skip past dates
             if (dateStr < todayStr) continue;
-            // Skip existing records
-            if (existingDates.has(dateStr)) continue;
             // Skip federal holidays
             if (holidays.has(dateStr)) continue;
             // Skip weekends (0=Sun, 6=Sat)
             const dayOfWeek = dateObj.getDay();
             if (dayOfWeek === 0 || dayOfWeek === 6) continue;
 
-            await db.query(
-              `INSERT INTO rep_availability (rep_id, availability_date, is_available, availability_type, schedule_locked, notes)
-               VALUES ($1, $2, $3, 'full_day', true, 'Auto-locked by system (deadline passed)')`,
-              [rep.id, dateStr, defaultAvailable],
-            );
-            datesAdded++;
+            candidateDates.push(dateStr);
+          }
+
+          // Lock the rep's days and add the missing ones in one statement, so
+          // a failure leaves nothing half done and the next run finishes it.
+          // A run that locks and adds nothing lost the race to a run at the
+          // same moment, so it sends no second email. [HSLD-13-ST74]
+          const { rows: done } = await db.query(
+            `WITH locked AS (
+               UPDATE rep_availability SET schedule_locked = true
+                WHERE rep_id = $1 AND availability_date BETWEEN $2 AND $3
+                  AND schedule_locked IS NOT TRUE
+               RETURNING 1
+             ), added AS (
+               INSERT INTO rep_availability (rep_id, availability_date, is_available, availability_type, schedule_locked, notes)
+               SELECT $1, d, $5, 'full_day', true, 'Auto-locked by system (deadline passed)'
+                 FROM unnest($4::date[]) AS d
+               ON CONFLICT (rep_id, availability_date) DO NOTHING
+               RETURNING 1
+             )
+             SELECT (SELECT COUNT(*) FROM locked)::int AS locked,
+                    (SELECT COUNT(*) FROM added)::int AS added`,
+            [rep.id, firstDay, lastDay, candidateDates, defaultAvailable],
+          );
+          const datesAdded = done[0].added as number;
+          if ((done[0].locked as number) + datesAdded === 0) {
+            alreadyLocked++;
+            continue;
           }
 
           autoLocked++;
