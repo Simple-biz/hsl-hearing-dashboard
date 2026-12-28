@@ -67,7 +67,7 @@ export function RepDocsNotesPanel({
   }, [row?.id]);
 
   // Close on Escape (only when this is the top overlay) [HSLD-13-ST81]
-  useEscapeKey(onClose);
+  useEscapeKey(onClose, !!row);
 
   // Close on outside click
   useEffect(() => {
