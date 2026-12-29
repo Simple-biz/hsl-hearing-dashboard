@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
-import { isBlankLine, parseCsvLines } from "@/lib/csv";
+import { isBlankLine, parseCsvRecords } from "@/lib/csv";
 
 export interface RepDocsImportResult {
   matched: number;
@@ -86,20 +86,20 @@ interface ParsedCsvRow {
 function parseCsvRows(csvText: string): ParsedCsvRow[] {
   // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
   // a row of only commas still counts, as the old line filter kept it [HSLD-03-PR34]
-  const lines = parseCsvLines(csvText).filter((r) => !isBlankLine(r.cells));
+  const lines = parseCsvRecords(csvText).filter((r) => !isBlankLine(r.cells));
 
   // Skip the first 2 header rows
   const dataLines = lines.slice(2);
   const out: ParsedCsvRow[] = [];
 
-  dataLines.forEach(({ cells: cols, line }) => {
+  dataLines.forEach(({ cells: cols, row }) => {
     const hrgDateRaw = cols[1]?.trim() ?? "";
     const claimantRaw = cols[3]?.trim() ?? "";
     const assignedTo = cols[4]?.trim() || null;
     const overallStatus = cols[5]?.trim() || null;
     const hrgDate = parseDate(hrgDateRaw);
     out.push({
-      lineNum: line, // [HSLD-13-ST89] the file line, past blank lines and multi-line cells
+      lineNum: row, // [HSLD-13-ST89] the Excel row, past blank lines and multi-line cells
       cols,
       hrgDateRaw,
       claimantRaw,

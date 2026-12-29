@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-const { parseCsv, parseCsvLines, isBlankLine } = await import(pathToFileURL(path.resolve("src/lib/csv.ts")).href);
+const { parseCsv, parseCsvRecords, isBlankLine } = await import(pathToFileURL(path.resolve("src/lib/csv.ts")).href);
 
 // plain rows, LF and CRLF, trailing newline adds no row
 assert.deepEqual(parseCsv("a,b\n1,2\n"), [["a", "b"], ["1", "2"]]);
@@ -20,7 +20,7 @@ assert.deepEqual(parseCsv(' a , "b" '), [[" a ", " b "]]);
 // blank lines come back as one empty cell, for callers to skip
 assert.deepEqual(parseCsv("a\n\nb"), [["a"], [""], ["b"]]);
 // a byte-order mark does not stick to the first header
-assert.deepEqual(parseCsv("﻿Claimant,SSN\nDoe,1234"), [["Claimant", "SSN"], ["Doe", "1234"]]);
+assert.deepEqual(parseCsv("\uFEFFClaimant,SSN\nDoe,1234"), [["Claimant", "SSN"], ["Doe", "1234"]]);
 assert.deepEqual(parseCsv(""), []);
 
 // [HSLD-03-PR34] a stray quote mid-cell is a character and swallows nothing
@@ -33,8 +33,8 @@ assert.deepEqual(parseCsv('a,"ok"\nb,"x\ny"\nc,"open'), [["a", "ok"], ["b", "x\n
 assert.equal(isBlankLine(parseCsv(",,,")[0]), false);
 assert.equal(isBlankLine(parseCsv("a\n\nb")[1]), true);
 
-// [HSLD-13-ST89] each record knows the file line it starts on, past blank lines and multi-line cells
-assert.deepEqual(parseCsvLines('h\n\n"a\nb"\nc\r\n"x\r\ny\r\nz"\r\nlast').map((r) => r.line), [1, 2, 3, 5, 6, 9]);
-assert.deepEqual(parseCsvLines('"a\r\nb",c').map((r) => r.cells), [["a\r\nb", "c"]]);
+// [HSLD-13-ST89] each record has its Excel row: a blank line is a row, a multi-line cell is one row
+assert.deepEqual(parseCsvRecords('h\n\n"a\nb"\nc\r\n"x\r\ny\r\nz"\r\nlast').map((r) => r.row), [1, 2, 3, 4, 5, 6]);
+assert.deepEqual(parseCsvRecords('"a\r\nb",c').map((r) => r.cells), [["a\r\nb", "c"]]);
 
 console.log("csv self-test passed");
