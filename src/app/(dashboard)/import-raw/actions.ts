@@ -73,8 +73,7 @@ export async function importRawHearings(
   // For skip/update modes, pre-fetch all existing records for matching
   let existingMap: Map<string, number> | null = null;
   const sharedKeys = new Set<string>();
-  const clashes: string[] = [];
-  const seen = new Set<string>(); // [HSLD-13-ST91] a repeat inside the sheet is a duplicate
+  const clashes: string[] = []; // listed by the page, not counted as skipped
   if (mode !== "replace") {
     const { rows: existing } = await db.query(
       `SELECT id, claimant, ssn_last_4, hearing_date::text AS hearing_date FROM raw_hearings`,
@@ -101,16 +100,10 @@ export async function importRawHearings(
     }
 
     const key = rawHearingKey(claimant, rec.ssn_last_4, rec.hearing_date);
-    if (seen.has(key)) {
-      skipped++;
-      continue;
-    }
-    seen.add(key);
 
     if (existingMap && existingMap.has(key)) {
       if (mode === "update" && sharedKeys.has(key)) {
-        clashes.push(`${claimant}, ${rec.hearing_date ?? "no date"}: matches more than one saved row, none updated`);
-        skipped++;
+        clashes.push(`Row ${rec.row_label ?? "?"}, ${claimant}: matches more than one saved row, none updated`);
       } else if (mode === "update") {
         toUpdate.push({ id: existingMap.get(key)!, rec });
       } else {
