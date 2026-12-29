@@ -250,7 +250,7 @@ function autoMapFromHeaders(headers: string[]): Record<string, number> {
   headers.forEach((h, idx) => {
     const key = h.toLowerCase().trim();
     const dbField = HEADER_MAP[key];
-    if (dbField && !autoMap[dbField]) autoMap[dbField] = idx;
+    if (dbField && autoMap[dbField] === undefined) autoMap[dbField] = idx;
   });
 
   if (Object.keys(autoMap).length === 0 && headers.length >= 4) {
@@ -1334,7 +1334,7 @@ export function ImportPortalClient({
                     size="sm"
                     className="gap-1.5"
                     onClick={handleImport}
-                    disabled={!mapping.client_name}
+                    disabled={mapping.client_name === undefined}
                   >
                     <Download className="h-3.5 w-3.5" /> Import Data
                   </Button>

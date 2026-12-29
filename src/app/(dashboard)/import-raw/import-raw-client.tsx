@@ -220,12 +220,18 @@ export function ImportRawClient({
     newRecords: { claimant: string; date: string; ssn: string }[];
     duplicateRecords: { claimant: string; date: string; ssn: string }[];
     emptyCount: number;
+    // [HSLD-13-ST83] what the check ran on, so Skip leaves out only its duplicates
+    dupRows: Set<string[]>;
+    rows: string[][];
+    mapping: Record<string, number>;
   } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const handleFile = useCallback((f: File) => {
     setFile(f);
     setError(null);
+    setCheckResult(null); // [HSLD-03-PR29] a new file needs its own check
+    setShowCheck(false);
     const reader = new FileReader();
     reader.onload = (e) => {
       const text = e.target?.result as string;
@@ -241,7 +247,7 @@ export function ImportRawClient({
       parsed.headers.forEach((h, idx) => {
         const key = h.toLowerCase().trim();
         const dbField = COLUMN_MAP[key];
-        if (dbField && !autoMap[dbField]) autoMap[dbField] = idx;
+        if (dbField && autoMap[dbField] === undefined) autoMap[dbField] = idx;
       });
       setMapping(autoMap);
       setStep("preview");
@@ -301,6 +307,7 @@ export function ImportRawClient({
         ssn: string;
       }[] = [];
       let emptyCount = 0;
+      const dupRows = new Set<string[]>();
 
       for (const row of csvData.rows) {
         const claimant =
@@ -343,13 +350,14 @@ export function ImportRawClient({
             match.some((t) => t === importTime);
           if (timeMatch) {
             duplicateRecords.push({ claimant, date, ssn });
+            dupRows.add(row);
             continue;
           }
         }
         newRecords.push({ claimant, date, ssn });
       }
 
-      setCheckResult({ newRecords, duplicateRecords, emptyCount });
+      setCheckResult({ newRecords, duplicateRecords, emptyCount, dupRows, rows: csvData.rows, mapping });
       setShowCheck(true);
     } catch (e) {
       setError(
@@ -369,7 +377,14 @@ export function ImportRawClient({
     try {
       // Build records from CSV using mapping
       const records: Record<string, string | null>[] = [];
+      // [HSLD-13-ST83] Skip after a check on these rows and this mapping: leave out
+      // what the check called duplicates, so the save matches the button's count.
+      const skipRows =
+        mode === "skip" && checkResult?.rows === csvData.rows && checkResult.mapping === mapping
+          ? checkResult.dupRows
+          : null;
       for (const row of csvData.rows) {
+        if (skipRows?.has(row)) continue;
         const rec: Record<string, string | null> = {};
         for (const [dbField, colIdx] of Object.entries(mapping)) {
           const val = (row[colIdx] || "").trim();
@@ -404,7 +419,7 @@ export function ImportRawClient({
       const BATCH = 500;
       let totalImported = 0,
         totalUpdated = 0,
-        totalSkipped = 0;
+        totalSkipped = skipRows?.size ?? 0;
 
       for (let i = 0; i < records.length; i += BATCH) {
         const batch = records.slice(i, i + BATCH);
@@ -432,7 +447,7 @@ export function ImportRawClient({
       setError((e as Error).message);
       setStep("preview");
     }
-  }, [csvData, mapping, mode]);
+  }, [csvData, mapping, mode, checkResult]);
 
   const handleClear = useCallback(async () => {
     if (
@@ -449,6 +464,8 @@ export function ImportRawClient({
     setFile(null);
     setCsvData(null);
     setMapping({});
+    setCheckResult(null); // [HSLD-03-PR29]
+    setShowCheck(false);
     setStep("upload");
     setResult(null);
     setError(null);
@@ -617,6 +634,7 @@ export function ImportRawClient({
                       }
                       onChange={(e) => {
                         const val = e.target.value;
+                        setCheckResult(null); // [HSLD-03-PR29] a new mapping needs a new check
                         setMapping((prev) => {
                           const next = { ...prev };
                           if (val === "") {
@@ -755,7 +773,7 @@ export function ImportRawClient({
                       size="sm"
                       className="gap-1.5"
                       onClick={handleCheckDuplicates}
-                      disabled={!mapping.claimant || checking}
+                      disabled={mapping.claimant === undefined || checking}
                     >
                       {checking ? (
                         <>
@@ -774,7 +792,7 @@ export function ImportRawClient({
                     className="gap-1.5"
                     onClick={handleImport}
                     disabled={
-                      !mapping.claimant ||
+                      mapping.claimant === undefined ||
                       !checkResult ||
                       (checkResult &&
                         mode === "skip" &&
