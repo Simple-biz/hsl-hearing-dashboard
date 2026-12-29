@@ -29,7 +29,7 @@ import {
 // page's own copy passed "TBD" through to the date column and the INSERT failed.
 // [HSLD-13-ST88] formatSSN is the shared ST15 rule, not a page copy.
 import { formatSSN, parseDateLenient, rawHearingKey } from "@/lib/import-parse";
-import { parseCsv } from "@/lib/csv";
+import { isBlankLine, parseCsv } from "@/lib/csv";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -134,10 +134,10 @@ const FIELD_LABELS: Record<string, string> = {
 // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
 function parseCSV(text: string): { headers: string[]; rows: string[][] } {
   const all = parseCsv(text)
-    .map((r) => r.map((c) => c.trim()))
-    .filter((r) => r.some(Boolean));
+    .filter((r) => !isBlankLine(r))
+    .map((r) => r.map((c) => c.trim()));
   if (all.length < 2) return { headers: [], rows: [] };
-  return { headers: all[0], rows: all.slice(1) };
+  return { headers: all[0], rows: all.slice(1).filter((r) => r.some(Boolean)) };
 }
 
 // ── Component ──

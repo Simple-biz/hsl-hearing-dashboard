@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
-const { parseCsv } = await import(pathToFileURL(path.resolve("src/lib/csv.ts")).href);
+const { parseCsv, isBlankLine } = await import(pathToFileURL(path.resolve("src/lib/csv.ts")).href);
 
 // plain rows, LF and CRLF, trailing newline adds no row
 assert.deepEqual(parseCsv("a,b\n1,2\n"), [["a", "b"], ["1", "2"]]);
@@ -22,5 +22,15 @@ assert.deepEqual(parseCsv("a\n\nb"), [["a"], [""], ["b"]]);
 // a byte-order mark does not stick to the first header
 assert.deepEqual(parseCsv("﻿Claimant,SSN\nDoe,1234"), [["Claimant", "SSN"], ["Doe", "1234"]]);
 assert.deepEqual(parseCsv(""), []);
+
+// [HSLD-03-PR34] a stray quote mid-cell is a character and swallows nothing
+assert.deepEqual(parseCsv("name,notes\nDoe,5'10\" tall\nRoe,x\nPoe,y\n"), [["name", "notes"], ["Doe", "5'10\" tall"], ["Roe", "x"], ["Poe", "y"]]);
+assert.deepEqual(parseCsv('O"Brien,1\nRoe,2'), [['O"Brien', "1"], ["Roe", "2"]]);
+// an opening quote that never closes is dropped, and every row survives
+assert.deepEqual(parseCsv('"Doe,1\nRoe,2\nPoe,3\n'), [["Doe", "1"], ["Roe", "2"], ["Poe", "3"]]);
+assert.deepEqual(parseCsv('a,"ok"\nb,"x\ny"\nc,"open'), [["a", "ok"], ["b", "x\ny"], ["c", "open"]]);
+// a row of only commas is a row, not a blank line
+assert.equal(isBlankLine(parseCsv(",,,")[0]), false);
+assert.equal(isBlankLine(parseCsv("a\n\nb")[1]), true);
 
 console.log("csv self-test passed");
