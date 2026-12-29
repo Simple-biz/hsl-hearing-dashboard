@@ -1334,7 +1334,7 @@ export function ImportPortalClient({
                     size="sm"
                     className="gap-1.5"
                     onClick={handleImport}
-                    disabled={!mapping.client_name}
+                    disabled={mapping.client_name === undefined}
                   >
                     <Download className="h-3.5 w-3.5" /> Import Data
                   </Button>

@@ -768,7 +768,7 @@ export function ImportRawClient({
                       size="sm"
                       className="gap-1.5"
                       onClick={handleCheckDuplicates}
-                      disabled={!mapping.claimant || checking}
+                      disabled={mapping.claimant === undefined || checking}
                     >
                       {checking ? (
                         <>
@@ -787,7 +787,7 @@ export function ImportRawClient({
                     className="gap-1.5"
                     onClick={handleImport}
                     disabled={
-                      !mapping.claimant ||
+                      mapping.claimant === undefined ||
                       !checkResult ||
                       (checkResult &&
                         mode === "skip" &&

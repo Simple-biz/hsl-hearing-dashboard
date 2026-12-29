@@ -30,6 +30,12 @@ const eslintConfig = defineConfig([
           message:
             "Bind LIMIT and OFFSET as query parameters ($n), and force page values to numbers with pageInt from src/lib/utils.ts.",
         },
+        // [HSLD-13-ST84] A column mapping holds column indexes, and column A is 0,
+        // so `!mapping.x` calls a field in column A unmapped (Import Raw, Patient Portal).
+        {
+          selector: "UnaryExpression[operator='!'] > MemberExpression[object.name='mapping']",
+          message: "A mapping value is a column index and column A is 0. Test `mapping.x === undefined` instead.",
+        },
         // [HSLD-13-ST68] A date-only value parses at noon, not midnight
         // (CLAUDE.md "T12:00:00 suffix"). Explicit UTC or an offset ("...T00:00:00Z",
         // ".000Z", "+00:00") is fine. A bare "YYYY-MM-DD" string is not caught. [HSLD-03-PR23]
