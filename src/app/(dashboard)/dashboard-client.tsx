@@ -3675,7 +3675,7 @@ export function DashboardClient({
   const showAdminButtons = canSeeAdminButtons(userRole);
   const showActivityLogBtn = canSeeActivityLog(userRole);
   const showRepStatsBtn = canSeeRepStats(userRole);
-  const canCsvCompare = canSeeCsvCompare(userRole);
+  const canCsvCompare = canSeeCsvCompare(userRole, Number(userId)); // [HSLD-13-ST93] user 1 too, as the server allows
   const showExport = canExport(userRole);
   const hasManageAccess = canManage(userRole);
 
