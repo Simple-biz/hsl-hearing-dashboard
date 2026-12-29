@@ -28,6 +28,7 @@ interface ActionOutcome {
   applied: number;
   dismissed: number;
   added: number;
+  linked: number; // [HSLD-12a-ST4]
   skipped: Record<string, number>; // reason -> count
   failed: Record<string, number>;
   notes: Record<string, number>;
@@ -158,7 +159,7 @@ export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void;
   };
 
   const runAction = async (work: (o: ActionOutcome) => Promise<void>) => {
-    const o: ActionOutcome = { applied: 0, dismissed: 0, added: 0, skipped: {}, failed: {}, notes: {} };
+    const o: ActionOutcome = { applied: 0, dismissed: 0, added: 0, linked: 0, skipped: {}, failed: {}, notes: {} };
     setOutcome(null);
     try {
       await work(o);
@@ -227,7 +228,7 @@ export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void;
     setBusy("Linking...");
     runAction(async (o) => {
       const res = await confirmCasewellLink(itemId, clientId);
-      if (res.ok) o.applied = 1;
+      if (res.ok) o.linked = 1;
       else tally(o.skipped, [{ reason: res.reason }]);
     });
   };
@@ -521,7 +522,9 @@ export function CasewellCheckModal({ onClose, canApply }: { onClose: () => void;
                 ? `Dismissed ${outcome.dismissed.toLocaleString()}.`
                 : outcome.added > 0
                   ? `Added ${outcome.added.toLocaleString()} to the dashboard.`
-                  : `Applied ${outcome.applied.toLocaleString()}.`}
+                  : outcome.linked > 0
+                    ? `Linked ${outcome.linked.toLocaleString()}.`
+                    : `Applied ${outcome.applied.toLocaleString()}.`}
               {Object.entries(outcome.notes).map(([reason, n]) => (
                 <p key={`n${reason}`} className="text-xs mt-1">Note for {n.toLocaleString()}: {reason}</p>
               ))}

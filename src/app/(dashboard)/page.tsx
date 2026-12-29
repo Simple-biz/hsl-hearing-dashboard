@@ -27,7 +27,6 @@ export default async function DashboardPage() {
     <DashboardClient
       initialHearings={initialPage.hearings}
       initialTotalFiltered={initialPage.totalFiltered}
-      totalCount={data.totalCount}
       stats={data.stats}
       representatives={data.representatives}
       mrTeams={data.mrTeams}

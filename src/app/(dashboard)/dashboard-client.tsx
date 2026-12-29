@@ -3053,7 +3053,6 @@ const HearingTable = memo(function HearingTable({
 interface DashboardClientProps {
   initialHearings: HearingRow[];
   initialTotalFiltered: number;
-  totalCount: number;
   stats: {
     total: number;
     assigned: number;
@@ -3083,7 +3082,6 @@ interface DashboardClientProps {
 export function DashboardClient({
   initialHearings = [],
   initialTotalFiltered = 0,
-  totalCount = 0,
   stats: initialStats,
   representatives = [],
   mrTeams = [],
@@ -3893,7 +3891,7 @@ export function DashboardClient({
     <div suppressHydrationWarning>
       <AppHeader
         title="Hearing Dashboard"
-        subtitle={`${totalCount} total hearings`}
+        subtitle={`${stats.total} total hearings`}
         actions={
           showExport ? (
             <Button
@@ -4075,7 +4073,8 @@ export function DashboardClient({
           <span className="text-xs text-muted-foreground tabular-nums">
             Showing {totalFiltered === 0 ? 0 : (page - 1) * pageSize + 1}-
             {Math.min(page * pageSize, totalFiltered)} of {totalFiltered}
-            {totalFiltered !== totalCount && ` (filtered from ${totalCount})`}
+            {/* [HSLD-12a-ST4] stats.total, which refreshes with every fetchPage, so it agrees with the Total card */}
+            {totalFiltered !== stats.total && ` (filtered from ${stats.total})`}
           </span>
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {/* Refresh — sits directly above the table since its sole job is
