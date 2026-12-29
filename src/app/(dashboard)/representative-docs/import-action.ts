@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { isBlankLine, parseCsv } from "@/lib/csv";
 
 export interface RepDocsImportResult {
   matched: number;
@@ -83,17 +84,15 @@ interface ParsedCsvRow {
 }
 
 function parseCsvRows(csvText: string): ParsedCsvRow[] {
-  const lines = csvText
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
+  // a row of only commas still counts, as the old line filter kept it [HSLD-03-PR34]
+  const lines = parseCsv(csvText).filter((r) => !isBlankLine(r));
 
   // Skip the first 2 header rows
   const dataLines = lines.slice(2);
   const out: ParsedCsvRow[] = [];
 
-  dataLines.forEach((line, i) => {
-    const cols = parseCSVLine(line);
+  dataLines.forEach((cols, i) => {
     const hrgDateRaw = cols[1]?.trim() ?? "";
     const claimantRaw = cols[3]?.trim() ?? "";
     const assignedTo = cols[4]?.trim() || null;
@@ -407,24 +406,4 @@ export async function importRepDocsFromCsv(
   }
 
   return { matched, skipped, notFound, errors };
-}
-
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
 }

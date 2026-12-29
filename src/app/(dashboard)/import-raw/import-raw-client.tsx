@@ -29,6 +29,7 @@ import {
 // page's own copy passed "TBD" through to the date column and the INSERT failed.
 // [HSLD-13-ST88] formatSSN is the shared ST15 rule, not a page copy.
 import { formatSSN, parseDateLenient, rawHearingKey } from "@/lib/import-parse";
+import { isBlankLine, parseCsv } from "@/lib/csv";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -130,36 +131,13 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 // ── CSV parsing ──
+// [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
 function parseCSV(text: string): { headers: string[]; rows: string[][] } {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return { headers: [], rows: [] };
-
-  const parseLine = (line: string): string[] => {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (const ch of line) {
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-        continue;
-      }
-      if (ch === "," && !inQuotes) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-      current += ch;
-    }
-    result.push(current.trim());
-    return result;
-  };
-
-  const headers = parseLine(lines[0]);
-  const rows = lines
-    .slice(1)
-    .map(parseLine)
-    .filter((r) => r.some((c) => c.trim()));
-  return { headers, rows };
+  const all = parseCsv(text)
+    .filter((r) => !isBlankLine(r))
+    .map((r) => r.map((c) => c.trim()));
+  if (all.length < 2) return { headers: [], rows: [] };
+  return { headers: all[0], rows: all.slice(1).filter((r) => r.some(Boolean)) };
 }
 
 // ── Component ──
