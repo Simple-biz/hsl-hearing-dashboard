@@ -25,7 +25,9 @@ import {
   fetchRawHearingsForCompare,
   fetchHearingsForCompare,
 } from "./actions";
-import { rawHearingKey } from "@/lib/import-parse";
+// [HSLD-13-ST87] the shared reader returns null for an unreadable date; the
+// page's own copy passed "TBD" through to the date column and the INSERT failed.
+import { parseDateLenient, rawHearingKey } from "@/lib/import-parse";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -159,19 +161,6 @@ function parseCSV(text: string): { headers: string[]; rows: string[][] } {
   return { headers, rows };
 }
 
-function parseDate(d: string): string | null {
-  if (!d) return null;
-  // MM/DD/YYYY
-  const m = d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (m) {
-    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
-    return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
-  }
-  // YYYY-MM-DD
-  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
-  return d;
-}
-
 function formatSSN(v: string): string | null {
   if (!v) return null;
   const digits = v.replace(/\D/g, "").slice(-4);
@@ -210,6 +199,7 @@ export function ImportRawClient({
     imported: number;
     updated: number;
     skipped: number;
+    notSaved: string[]; // [HSLD-13-ST87]
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCheck, setShowCheck] = useState(false);
@@ -300,7 +290,12 @@ export function ImportRawClient({
           mapping.hearing_date !== undefined
             ? (row[mapping.hearing_date] || "").trim()
             : "";
-        const date = parseDate(rawDate) || rawDate;
+        const date = parseDateLenient(rawDate) || "";
+        // [HSLD-03-PR32] the import leaves this row out, so it is not "new"
+        if (rawDate && !date) {
+          emptyCount++;
+          continue;
+        }
         const rawSsn =
           mapping.ssn_last_4 !== undefined
             ? (row[mapping.ssn_last_4] || "").trim()
@@ -341,8 +336,10 @@ export function ImportRawClient({
         mode === "skip" && checkResult?.rows === csvData.rows && checkResult.mapping === mapping
           ? checkResult.dupRows
           : null;
-      for (const row of csvData.rows) {
+      const notSaved: string[] = [];
+      for (const [i, row] of csvData.rows.entries()) {
         if (skipRows?.has(row)) continue;
+        let badDate: string | null = null;
         const rec: Record<string, string | null> = {};
         for (const [dbField, colIdx] of Object.entries(mapping)) {
           const val = (row[colIdx] || "").trim();
@@ -357,18 +354,30 @@ export function ImportRawClient({
             dbField === "status_date" ||
             dbField === "entered_hearing_level_date"
           ) {
-            rec[dbField] = parseDate(val);
+            rec[dbField] = parseDateLenient(val);
+            if (!rec[dbField]) badDate ??= `${FIELD_LABELS[dbField] ?? dbField} "${val}"`;
           } else if (dbField === "ssn_last_4") {
             rec[dbField] = formatSSN(val);
           } else {
             rec[dbField] = val;
           }
         }
-        if (rec.claimant) records.push(rec);
+        if (!rec.claimant) continue;
+        // [HSLD-13-ST87] leave the row out and say so, rather than fail the batch
+        if (badDate) notSaved.push(`Row ${i + 2}, ${rec.claimant}: unreadable ${badDate}`);
+        else records.push(rec);
       }
 
-      if (records.length === 0) {
+      if (records.length === 0 && notSaved.length === 0) {
         setError("No valid records found");
+        setStep("preview");
+        return;
+      }
+      // [HSLD-03-PR32] Replace empties the table first, so rows left out would be lost
+      if (mode === "replace" && notSaved.length > 0) {
+        setError(
+          `Replace stopped, nothing changed: ${notSaved.length} row(s) have an unreadable date. ${notSaved.slice(0, 3).join("; ")}`,
+        );
         setStep("preview");
         return;
       }
@@ -398,6 +407,7 @@ export function ImportRawClient({
         imported: totalImported,
         updated: totalUpdated,
         skipped: totalSkipped,
+        notSaved,
       });
       setStats(await getRawHearingsStats());
       setStep("done");
@@ -826,6 +836,22 @@ export function ImportRawClient({
                 )}
               </div>
             </div>
+            {/* Rows not saved, with the reason. [HSLD-13-ST87], as Patient Portal since ST71 */}
+            {result.notSaved.length > 0 && (
+              <div className="rounded-lg bg-red-50 dark:bg-red-950/30 p-4 max-h-48 overflow-y-auto text-left">
+                <h4 className="text-sm font-semibold text-red-700 dark:text-red-400 mb-2">
+                  Not saved ({result.notSaved.length})
+                </h4>
+                {result.notSaved.map((e, i) => (
+                  <div
+                    key={i}
+                    className="rounded bg-red-100 dark:bg-red-900/20 px-3 py-2 mb-1.5 text-xs text-red-800 dark:text-red-300"
+                  >
+                    {e}
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex justify-center gap-3 mt-4">
               <Button variant="outline" size="sm" onClick={handleReset}>
                 <RotateCcw className="h-3.5 w-3.5 mr-1" /> Import Another
