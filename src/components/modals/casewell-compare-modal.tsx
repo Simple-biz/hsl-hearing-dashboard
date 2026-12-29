@@ -10,6 +10,7 @@ import {
   unarchiveHearingByHearingId,
 } from "@/app/(dashboard)/actions";
 import { EscapeToClose } from "@/hooks/use-escape-key";
+import { parseCsv } from "@/lib/csv";
 
 export interface CasewellEntry {
   claimant: string;
@@ -75,26 +76,6 @@ export function CasewellCompareModal({
     return d;
   };
 
-  const parseCsvRow = (line: string): string[] => {
-    const result: string[] = [];
-    let current = "";
-    let inQuotes = false;
-    for (const ch of line) {
-      if (ch === '"') {
-        inQuotes = !inQuotes;
-        continue;
-      }
-      if (ch === "," && !inQuotes) {
-        result.push(current.trim());
-        current = "";
-        continue;
-      }
-      current += ch;
-    }
-    result.push(current.trim());
-    return result;
-  };
-
   const US_STATE_ABBR = new Set([
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID",
     "IL", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
@@ -130,10 +111,9 @@ export function CasewellCompareModal({
     name.replace(/\s*\([^)]+\)\s*$/g, "").trim();
 
   const parseCasewellCsv = (text: string): CasewellEntry[] => {
-    const lines = text.split(/\r?\n/);
-    const headers = lines[0]
-      .split(",")
-      .map((h) => h.trim().replace(/^"|"$/g, ""));
+    // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
+    const lines = parseCsv(text).map((r) => r.map((c) => c.trim()));
+    const headers = lines[0] ?? [];
     const headerLower = headers.map((h) => h.trim().toLowerCase());
     const findCol = (...candidates: string[]) => {
       for (const cand of candidates) {
@@ -157,8 +137,8 @@ export function CasewellCompareModal({
 
     const entries: CasewellEntry[] = [];
     for (let i = 1; i < lines.length; i++) {
-      if (!lines[i].trim()) continue;
-      const row = parseCsvRow(lines[i]);
+      const row = lines[i];
+      if (!row.some(Boolean)) continue;
 
       const firstName = cell(row, idxFirst);
       const lastName = cell(row, idxLast);

@@ -2,6 +2,7 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
+import { parseCsv } from "@/lib/csv";
 
 export interface RepDocsImportResult {
   matched: number;
@@ -83,17 +84,14 @@ interface ParsedCsvRow {
 }
 
 function parseCsvRows(csvText: string): ParsedCsvRow[] {
-  const lines = csvText
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
+  const lines = parseCsv(csvText).filter((r) => r.some((c) => c.trim()));
 
   // Skip the first 2 header rows
   const dataLines = lines.slice(2);
   const out: ParsedCsvRow[] = [];
 
-  dataLines.forEach((line, i) => {
-    const cols = parseCSVLine(line);
+  dataLines.forEach((cols, i) => {
     const hrgDateRaw = cols[1]?.trim() ?? "";
     const claimantRaw = cols[3]?.trim() ?? "";
     const assignedTo = cols[4]?.trim() || null;
@@ -407,24 +405,4 @@ export async function importRepDocsFromCsv(
   }
 
   return { matched, skipped, notFound, errors };
-}
-
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === "," && !inQuotes) {
-      result.push(current);
-      current = "";
-    } else {
-      current += char;
-    }
-  }
-  result.push(current);
-  return result;
 }
