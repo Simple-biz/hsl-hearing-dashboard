@@ -2,7 +2,7 @@
 
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
-import { parseCsv } from "@/lib/csv";
+import { isBlankLine, parseCsv } from "@/lib/csv";
 
 export interface RepDocsImportResult {
   matched: number;
@@ -85,7 +85,8 @@ interface ParsedCsvRow {
 
 function parseCsvRows(csvText: string): ParsedCsvRow[] {
   // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
-  const lines = parseCsv(csvText).filter((r) => r.some((c) => c.trim()));
+  // a row of only commas still counts, as the old line filter kept it [HSLD-03-PR34]
+  const lines = parseCsv(csvText).filter((r) => !isBlankLine(r));
 
   // Skip the first 2 header rows
   const dataLines = lines.slice(2);
