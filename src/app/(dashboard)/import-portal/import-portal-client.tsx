@@ -250,7 +250,7 @@ function autoMapFromHeaders(headers: string[]): Record<string, number> {
   headers.forEach((h, idx) => {
     const key = h.toLowerCase().trim();
     const dbField = HEADER_MAP[key];
-    if (dbField && !autoMap[dbField]) autoMap[dbField] = idx;
+    if (dbField && autoMap[dbField] === undefined) autoMap[dbField] = idx;
   });
 
   if (Object.keys(autoMap).length === 0 && headers.length >= 4) {

@@ -230,6 +230,8 @@ export function ImportRawClient({
   const handleFile = useCallback((f: File) => {
     setFile(f);
     setError(null);
+    setCheckResult(null); // [HSLD-03-PR29] a new file needs its own check
+    setShowCheck(false);
     const reader = new FileReader();
     reader.onload = (e) => {
       const text = e.target?.result as string;
@@ -245,7 +247,7 @@ export function ImportRawClient({
       parsed.headers.forEach((h, idx) => {
         const key = h.toLowerCase().trim();
         const dbField = COLUMN_MAP[key];
-        if (dbField && !autoMap[dbField]) autoMap[dbField] = idx;
+        if (dbField && autoMap[dbField] === undefined) autoMap[dbField] = idx;
       });
       setMapping(autoMap);
       setStep("preview");
@@ -462,6 +464,8 @@ export function ImportRawClient({
     setFile(null);
     setCsvData(null);
     setMapping({});
+    setCheckResult(null); // [HSLD-03-PR29]
+    setShowCheck(false);
     setStep("upload");
     setResult(null);
     setError(null);
@@ -630,6 +634,7 @@ export function ImportRawClient({
                       }
                       onChange={(e) => {
                         const val = e.target.value;
+                        setCheckResult(null); // [HSLD-03-PR29] a new mapping needs a new check
                         setMapping((prev) => {
                           const next = { ...prev };
                           if (val === "") {

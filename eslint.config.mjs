@@ -32,8 +32,9 @@ const eslintConfig = defineConfig([
         },
         // [HSLD-13-ST84] A column mapping holds column indexes, and column A is 0,
         // so `!mapping.x` calls a field in column A unmapped (Import Raw, Patient Portal).
+        // shortcut: catches `!mapping.x` and `!autoMap[x]` only, not `if (mapping.x)`; widen if it recurs.
         {
-          selector: "UnaryExpression[operator='!'] > MemberExpression[object.name='mapping']",
+          selector: "UnaryExpression[operator='!'] > MemberExpression[object.name=/^(mapping|autoMap)$/]",
           message: "A mapping value is a column index and column A is 0. Test `mapping.x === undefined` instead.",
         },
         // [HSLD-13-ST68] A date-only value parses at noon, not midnight
