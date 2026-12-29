@@ -116,9 +116,9 @@ export async function importRawHearings(
 
     for (const rec of chunk) {
       const claimant = rec.claimant?.trim() || "";
-      const ssn = rec.ssn_last_4?.trim()
-        ? rec.ssn_last_4.trim().replace(/\D/g, "").slice(-4).padStart(4, "0")
-        : null;
+      // [HSLD-03-PR31] no digits is null, as rawHearingKey reads it, not "0000"
+      const digits = (rec.ssn_last_4 ?? "").replace(/\D/g, "").slice(-4);
+      const ssn = digits ? digits.padStart(4, "0") : null;
       const vals = [
         claimant,
         rec.rep || null,
