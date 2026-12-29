@@ -226,12 +226,20 @@ export async function clearRawHearings() {
 
 // ── Import Chronicle compare results into raw_hearings ──
 // ── Fetch hearings (main table) for comparison ──
+// [HSLD-13-ST31] Archived hearings count too, as in CSV Compare, so an archived
+// match is not called new. Not the shared fetchAllHearingsForCompare: it checks
+// canSeeCsvCompare, not the Import roles this page uses.
 export async function fetchHearingsForCompare() {
   await requireRole(IMPORT_ROLES);
   const { rows } = await db.query(
-    `SELECT id, claimant, ssn_last_4, hearing_date::text, hearing_time, converted_time_est as converted_time, 
-            COALESCE((SELECT name FROM representatives WHERE id = assigned_rep_id), '') as rep
-     FROM hearings ORDER BY hearing_date DESC`,
+    `SELECT h.id, h.claimant, h.ssn_last_4, h.hearing_date::text, h.hearing_time::text,
+            h.converted_time_est::text as converted_time, COALESCE(r.name, '') as rep
+       FROM hearings h LEFT JOIN representatives r ON r.id = h.assigned_rep_id
+     UNION ALL
+     SELECT a.hearing_id, a.claimant, a.ssn_last_4, a.hearing_date::text, a.hearing_time::text,
+            a.converted_time_est::text, COALESCE(r.name, '')
+       FROM archived_hearings a LEFT JOIN representatives r ON r.id = a.assigned_rep_id
+     ORDER BY hearing_date DESC`,
   );
   return { hearings: rows, totalCount: rows.length };
 }
