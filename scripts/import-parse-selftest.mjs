@@ -126,4 +126,10 @@ assert.equal(rawHearingKey(" DOE, JOHN ", "42", "2027-01-05"), "doe, john|0042|2
 assert.equal(rawHearingKey("Doe, John", "", "2027-01-05"), "doe, john||2027-01-05");
 assert.equal(rawHearingKey("Doe, John", null, "2027-01-05"), rawHearingKey("Doe, John", "", "2027-01-05"));
 
+// [HSLD-03-PR32] lenient dates: what Postgres read before Import Raw checked dates itself
+const { parseDateLenient } = lib;
+for (const v of ["1/5/2026", "1/5/2026 0:00", "2026-01-05", "2026-01-05 00:00:00", "2026-01-05T00:00:00", "2026/01/05", "Jan 5 2026"])
+  assert.equal(parseDateLenient(v), "2026-01-05", v);
+for (const v of ["TBD", "", "1", "N/A", "pending"]) assert.equal(parseDateLenient(v), null, v);
+
 console.log("import-parse self-test passed");
