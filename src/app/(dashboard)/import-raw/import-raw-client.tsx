@@ -29,7 +29,7 @@ import {
 // page's own copy passed "TBD" through to the date column and the INSERT failed.
 // [HSLD-13-ST88] formatSSN is the shared ST15 rule, not a page copy.
 import { formatSSN, parseDateLenient, rawHearingKey } from "@/lib/import-parse";
-import { isBlankLine, parseCsv } from "@/lib/csv";
+import { isBlankLine, parseCsvLines } from "@/lib/csv";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -132,12 +132,14 @@ const FIELD_LABELS: Record<string, string> = {
 
 // ── CSV parsing ──
 // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
-function parseCSV(text: string): { headers: string[]; rows: string[][] } {
-  const all = parseCsv(text)
-    .filter((r) => !isBlankLine(r))
-    .map((r) => r.map((c) => c.trim()));
-  if (all.length < 2) return { headers: [], rows: [] };
-  return { headers: all[0], rows: all.slice(1).filter((r) => r.some(Boolean)) };
+// [HSLD-13-ST89] lines[i] is the file line rows[i] starts on, for "Row N" labels
+function parseCSV(text: string): { headers: string[]; rows: string[][]; lines: number[] } {
+  const all = parseCsvLines(text)
+    .filter((r) => !isBlankLine(r.cells))
+    .map((r) => ({ cells: r.cells.map((c) => c.trim()), line: r.line }));
+  if (all.length < 2) return { headers: [], rows: [], lines: [] };
+  const data = all.slice(1).filter((r) => r.cells.some(Boolean));
+  return { headers: all[0].cells, rows: data.map((r) => r.cells), lines: data.map((r) => r.line) };
 }
 
 // ── Component ──
@@ -161,6 +163,7 @@ export function ImportRawClient({
   const [csvData, setCsvData] = useState<{
     headers: string[];
     rows: string[][];
+    lines: number[];
   } | null>(null);
   const [mapping, setMapping] = useState<Record<string, number>>({}); // dbField → colIndex
   const [mode, setMode] = useState<"skip" | "update" | "replace">("skip");
@@ -337,7 +340,7 @@ export function ImportRawClient({
         }
         if (!rec.claimant) continue;
         // [HSLD-13-ST87] leave the row out and say so, rather than fail the batch
-        if (badDate) notSaved.push(`Row ${i + 2}, ${rec.claimant}: unreadable ${badDate}`);
+        if (badDate) notSaved.push(`Row ${csvData.lines[i]}, ${rec.claimant}: unreadable ${badDate}`);
         else records.push(rec);
       }
 
