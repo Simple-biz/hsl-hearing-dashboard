@@ -273,30 +273,13 @@ export function ImportRawClient({
           .replace(/\s*\([^)]+\)\s*$/g, "")
           .trim()
           .toLowerCase();
-      const normTime = (t: string | null): string => {
-        if (!t) return "";
-        const s = t.trim();
-        const ap = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-        if (ap) {
-          let h = parseInt(ap[1]);
-          if (ap[3].toUpperCase() === "PM" && h !== 12) h += 12;
-          if (ap[3].toUpperCase() === "AM" && h === 12) h = 0;
-          return `${String(h).padStart(2, "0")}:${ap[2]}`;
-        }
-        const hm = s.match(/^(\d{1,2}):(\d{2})/);
-        if (hm) return `${hm[1].padStart(2, "0")}:${hm[2]}`;
-        return s;
-      };
-
-      const dbMap = new Map<string, string[]>(); // key → times[]
+      // [HSLD-13-ST85] Name, SSN and date, the key importRawHearings matches on;
+      // a different time is the same hearing moved, which Update corrects.
+      const dbKeys = new Set<string>();
       for (const row of hearings) {
         const base = stripSuffix(row.claimant || "");
         const ssn = (row.ssn_last_4 || "").padStart(4, "0");
-        const date = row.hearing_date || "";
-        const key = `${base}|${ssn}|${date}`;
-        const time = normTime(row.hearing_time || row.converted_time || "");
-        if (!dbMap.has(key)) dbMap.set(key, []);
-        if (time) dbMap.get(key)!.push(time);
+        dbKeys.add(`${base}|${ssn}|${row.hearing_date || ""}`);
       }
 
       // Check each CSV row
@@ -329,30 +312,13 @@ export function ImportRawClient({
             ? (row[mapping.ssn_last_4] || "").trim()
             : "";
         const ssn = rawSsn ? formatSSN(rawSsn) || "" : "";
-        const rawTime =
-          mapping.hearing_time !== undefined
-            ? (row[mapping.hearing_time] || "").trim()
-            : "";
-        const convTime =
-          mapping.converted_time !== undefined
-            ? (row[mapping.converted_time] || "").trim()
-            : "";
-        const importTime = normTime(rawTime || convTime);
 
         const base = stripSuffix(claimant);
         const key = `${base}|${ssn.padStart(4, "0")}|${date}`;
-        const match = dbMap.get(key);
-
-        if (match) {
-          const timeMatch =
-            !importTime ||
-            match.length === 0 ||
-            match.some((t) => t === importTime);
-          if (timeMatch) {
-            duplicateRecords.push({ claimant, date, ssn });
-            dupRows.add(row);
-            continue;
-          }
+        if (dbKeys.has(key)) {
+          duplicateRecords.push({ claimant, date, ssn });
+          dupRows.add(row);
+          continue;
         }
         newRecords.push({ claimant, date, ssn });
       }
@@ -904,7 +870,7 @@ export function ImportRawClient({
                 </h2>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   CSV: {csvData?.rows.length.toLocaleString()} rows • Matching
-                  by Claimant + SSN + Date + Time
+                  by Claimant + SSN + Date
                 </p>
               </div>
               <button
