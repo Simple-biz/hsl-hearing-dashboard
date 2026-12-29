@@ -25,9 +25,9 @@ import {
   fetchRawHearingsForCompare,
   fetchHearingsForCompare,
 } from "./actions";
-// [HSLD-13-ST87] the shared parseDate returns null for an unreadable date; the
+// [HSLD-13-ST87] the shared reader returns null for an unreadable date; the
 // page's own copy passed "TBD" through to the date column and the INSERT failed.
-import { parseDate, rawHearingKey } from "@/lib/import-parse";
+import { parseDateLenient, rawHearingKey } from "@/lib/import-parse";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -290,7 +290,12 @@ export function ImportRawClient({
           mapping.hearing_date !== undefined
             ? (row[mapping.hearing_date] || "").trim()
             : "";
-        const date = parseDate(rawDate) || rawDate;
+        const date = parseDateLenient(rawDate) || "";
+        // [HSLD-03-PR32] the import leaves this row out, so it is not "new"
+        if (rawDate && !date) {
+          emptyCount++;
+          continue;
+        }
         const rawSsn =
           mapping.ssn_last_4 !== undefined
             ? (row[mapping.ssn_last_4] || "").trim()
@@ -349,7 +354,7 @@ export function ImportRawClient({
             dbField === "status_date" ||
             dbField === "entered_hearing_level_date"
           ) {
-            rec[dbField] = parseDate(val);
+            rec[dbField] = parseDateLenient(val);
             if (!rec[dbField]) badDate ??= `${FIELD_LABELS[dbField] ?? dbField} "${val}"`;
           } else if (dbField === "ssn_last_4") {
             rec[dbField] = formatSSN(val);
@@ -365,6 +370,14 @@ export function ImportRawClient({
 
       if (records.length === 0 && notSaved.length === 0) {
         setError("No valid records found");
+        setStep("preview");
+        return;
+      }
+      // [HSLD-03-PR32] Replace empties the table first, so rows left out would be lost
+      if (mode === "replace" && notSaved.length > 0) {
+        setError(
+          `Replace stopped, nothing changed: ${notSaved.length} row(s) have an unreadable date. ${notSaved.slice(0, 3).join("; ")}`,
+        );
         setStep("preview");
         return;
       }

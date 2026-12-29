@@ -266,3 +266,17 @@ export function rawHearingKey(claimant: unknown, ssn: unknown, date: unknown): s
   const digits = String(ssn ?? "").replace(/\D/g, "").slice(-4);
   return `${base}|${digits && digits.padStart(4, "0")}|${String(date ?? "")}`;
 }
+
+/** [HSLD-03-PR32] parseDate, plus the forms Postgres DATE also read before
+ *  Import Raw checked dates itself: a trailing time ("1/5/2026 0:00",
+ *  "2026-01-05T00:00:00") and, when there is a 4-digit year, what Date.parse
+ *  reads ("2026/01/05", "Jan 5 2026"). Anything else is null. */
+export function parseDateLenient(raw: unknown): string | null {
+  const s = String(raw ?? "").trim().replace(/[ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(AM|PM)?Z?$/i, "");
+  const d = parseDate(s);
+  if (d || !/\b\d{4}\b/.test(s)) return d;
+  const ms = Date.parse(s);
+  if (isNaN(ms)) return null;
+  const x = new Date(ms);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
