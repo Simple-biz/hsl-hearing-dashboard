@@ -21,6 +21,7 @@ import {
   unarchiveHearingByHearingId,
 } from "@/app/(dashboard)/actions";
 import { EscapeToClose } from "@/hooks/use-escape-key";
+import { parseCsv } from "@/lib/csv";
 
 interface ChronicleEntry {
   claimant: string;
@@ -328,30 +329,9 @@ export function CsvCompareModal({
       setStatus({ msg: "Parsing Chronicle CSV...", type: "loading" });
 
       const text = await file.text();
-      const lines = text.split(/\r?\n/);
-      const headers = lines[0]
-        .split(",")
-        .map((h) => h.trim().replace(/^"|"$/g, ""));
-
-      const parseCsvRow = (line: string): string[] => {
-        const result: string[] = [];
-        let current = "";
-        let inQuotes = false;
-        for (const ch of line) {
-          if (ch === '"') {
-            inQuotes = !inQuotes;
-            continue;
-          }
-          if (ch === "," && !inQuotes) {
-            result.push(current.trim());
-            current = "";
-            continue;
-          }
-          current += ch;
-        }
-        result.push(current.trim());
-        return result;
-      };
+      // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
+      const lines = parseCsv(text).map((r) => r.map((c) => c.trim()));
+      const headers = lines[0] ?? [];
 
       // Resolve each logical field to a column index once, supporting both the
       // legacy headers (client_firstName, statusReport_*) and the new export
@@ -407,8 +387,8 @@ export function CsvCompareModal({
       })[] = [];
 
       for (let i = 1; i < lines.length; i++) {
-        if (!lines[i].trim()) continue;
-        const row = parseCsvRow(lines[i]);
+        const row = lines[i];
+        if (!row.some(Boolean)) continue;
 
         const firstName = cell(row, idxFirst);
         const lastName = cell(row, idxLast);
