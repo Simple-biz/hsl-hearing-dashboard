@@ -3,6 +3,7 @@
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
 import { requireRole } from "@/lib/session";
+import { rawHearingKey } from "@/lib/import-parse";
 
 // [HSLD-13-ST6] Same users as the Import pages; every export checks itself.
 const IMPORT_ROLES = ["system_admin", "admin"];
@@ -73,16 +74,12 @@ export async function importRawHearings(
   let existingMap: Map<string, number> | null = null;
   if (mode !== "replace") {
     const { rows: existing } = await db.query(
-      `SELECT id, LOWER(TRIM(regexp_replace(claimant, '\\s*\\([^)]+\\)\\s*$', '', 'g'))) as base_name,
-              COALESCE(LPAD(ssn_last_4, 4, '0'), '') as ssn,
-              COALESCE(hearing_date::text, '') as hdate
-       FROM raw_hearings`,
+      `SELECT id, claimant, ssn_last_4, hearing_date::text AS hearing_date FROM raw_hearings`,
     );
     existingMap = new Map();
-    for (const row of existing) {
-      const key = `${row.base_name}|${row.ssn}|${row.hdate}`;
-      existingMap.set(key, row.id);
-    }
+    // [HSLD-13-ST86] the same key the page's duplicate check builds
+    for (const row of existing)
+      existingMap.set(rawHearingKey(row.claimant, row.ssn_last_4, row.hearing_date), row.id);
   }
 
   // Separate records into inserts and updates
@@ -96,15 +93,7 @@ export async function importRawHearings(
       continue;
     }
 
-    const ssn = rec.ssn_last_4?.trim()
-      ? rec.ssn_last_4.trim().replace(/\D/g, "").slice(-4).padStart(4, "0")
-      : "";
-    const hearingDate = rec.hearing_date || "";
-    const baseName = claimant
-      .replace(/\s*\([^)]+\)\s*$/g, "")
-      .trim()
-      .toLowerCase();
-    const key = `${baseName}|${ssn}|${hearingDate}`;
+    const key = rawHearingKey(claimant, rec.ssn_last_4, rec.hearing_date);
 
     if (existingMap && existingMap.has(key)) {
       if (mode === "update") {
@@ -127,9 +116,9 @@ export async function importRawHearings(
 
     for (const rec of chunk) {
       const claimant = rec.claimant?.trim() || "";
-      const ssn = rec.ssn_last_4?.trim()
-        ? rec.ssn_last_4.trim().replace(/\D/g, "").slice(-4).padStart(4, "0")
-        : null;
+      // [HSLD-03-PR31] no digits is null, as rawHearingKey reads it, not "0000"
+      const digits = (rec.ssn_last_4 ?? "").replace(/\D/g, "").slice(-4);
+      const ssn = digits ? digits.padStart(4, "0") : null;
       const vals = [
         claimant,
         rec.rep || null,
