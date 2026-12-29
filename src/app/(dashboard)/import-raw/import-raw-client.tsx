@@ -176,6 +176,7 @@ export function ImportRawClient({
     updated: number;
     skipped: number;
     notSaved: string[]; // [HSLD-13-ST87]
+    savedWithout: string[]; // [HSLD-13-ST90]
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCheck, setShowCheck] = useState(false);
@@ -313,9 +314,11 @@ export function ImportRawClient({
           ? checkResult.dupRows
           : null;
       const notSaved: string[] = [];
+      const savedWithout: string[] = [];
       for (const [i, row] of csvData.rows.entries()) {
         if (skipRows?.has(row)) continue;
         let badDate: string | null = null;
+        const blanked: string[] = [];
         const rec: Record<string, string | null> = {};
         for (const [dbField, colIdx] of Object.entries(mapping)) {
           const val = (row[colIdx] || "").trim();
@@ -331,7 +334,12 @@ export function ImportRawClient({
             dbField === "entered_hearing_level_date"
           ) {
             rec[dbField] = parseDateLenient(val);
-            if (!rec[dbField]) badDate ??= `${FIELD_LABELS[dbField] ?? dbField} "${val}"`;
+            if (!rec[dbField]) {
+              const what = `${FIELD_LABELS[dbField] ?? dbField} "${val}"`;
+              // [HSLD-13-ST90] only the hearing date makes the row unusable
+              if (dbField === "hearing_date") badDate = what;
+              else blanked.push(what);
+            }
           } else if (dbField === "ssn_last_4") {
             rec[dbField] = formatSSN(val);
           } else {
@@ -341,7 +349,11 @@ export function ImportRawClient({
         if (!rec.claimant) continue;
         // [HSLD-13-ST87] leave the row out and say so, rather than fail the batch
         if (badDate) notSaved.push(`Row ${csvData.lines[i]}, ${rec.claimant}: unreadable ${badDate}`);
-        else records.push(rec);
+        else {
+          records.push(rec);
+          if (blanked.length > 0)
+            savedWithout.push(`Row ${csvData.lines[i]}, ${rec.claimant}: saved without ${blanked.join(", ")}`);
+        }
       }
 
       if (records.length === 0 && notSaved.length === 0) {
@@ -384,6 +396,7 @@ export function ImportRawClient({
         updated: totalUpdated,
         skipped: totalSkipped,
         notSaved,
+        savedWithout,
       });
       setStats(await getRawHearingsStats());
       setStep("done");
@@ -822,6 +835,22 @@ export function ImportRawClient({
                   <div
                     key={i}
                     className="rounded bg-red-100 dark:bg-red-900/20 px-3 py-2 mb-1.5 text-xs text-red-800 dark:text-red-300"
+                  >
+                    {e}
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* Saved, with an unreadable secondary date left empty. [HSLD-13-ST90] */}
+            {result.savedWithout.length > 0 && (
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-4 max-h-48 overflow-y-auto text-left">
+                <h4 className="text-sm font-semibold text-amber-700 dark:text-amber-400 mb-2">
+                  Saved with a date left empty ({result.savedWithout.length})
+                </h4>
+                {result.savedWithout.map((e, i) => (
+                  <div
+                    key={i}
+                    className="rounded bg-amber-100 dark:bg-amber-900/20 px-3 py-2 mb-1.5 text-xs text-amber-800 dark:text-amber-300"
                   >
                     {e}
                   </div>
