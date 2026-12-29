@@ -3,7 +3,7 @@
 import { db } from "@/lib/db";
 import { logAction } from "@/lib/activity-log";
 import { requireRole } from "@/lib/session";
-import { rawHearingKey } from "@/lib/import-parse";
+import { formatSSN, rawHearingKey } from "@/lib/import-parse";
 
 // [HSLD-13-ST6] Same users as the Import pages; every export checks itself.
 const IMPORT_ROLES = ["system_admin", "admin"];
@@ -116,9 +116,8 @@ export async function importRawHearings(
 
     for (const rec of chunk) {
       const claimant = rec.claimant?.trim() || "";
-      // [HSLD-03-PR31] no digits is null, as rawHearingKey reads it, not "0000"
-      const digits = (rec.ssn_last_4 ?? "").replace(/\D/g, "").slice(-4);
-      const ssn = digits ? digits.padStart(4, "0") : null;
+      // [HSLD-03-PR33] the shared ST15 rule, the one rawHearingKey and the page use
+      const ssn = formatSSN(rec.ssn_last_4);
       const vals = [
         claimant,
         rec.rep || null,

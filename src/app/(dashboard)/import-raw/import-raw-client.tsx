@@ -27,7 +27,8 @@ import {
 } from "./actions";
 // [HSLD-13-ST87] the shared reader returns null for an unreadable date; the
 // page's own copy passed "TBD" through to the date column and the INSERT failed.
-import { parseDateLenient, rawHearingKey } from "@/lib/import-parse";
+// [HSLD-13-ST88] formatSSN is the shared ST15 rule, not a page copy.
+import { formatSSN, parseDateLenient, rawHearingKey } from "@/lib/import-parse";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -159,12 +160,6 @@ function parseCSV(text: string): { headers: string[]; rows: string[][] } {
     .map(parseLine)
     .filter((r) => r.some((c) => c.trim()));
   return { headers, rows };
-}
-
-function formatSSN(v: string): string | null {
-  if (!v) return null;
-  const digits = v.replace(/\D/g, "").slice(-4);
-  return digits.length > 0 ? digits.padStart(4, "0") : null;
 }
 
 // ── Component ──
