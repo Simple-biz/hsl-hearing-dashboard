@@ -25,6 +25,7 @@ import {
   fetchRawHearingsForCompare,
   fetchHearingsForCompare,
 } from "./actions";
+import { rawHearingKey } from "@/lib/import-parse";
 import { EscapeToClose } from "@/hooks/use-escape-key";
 
 // ── Column mapping: CSV header → raw_hearings field ──
@@ -268,19 +269,12 @@ export function ImportRawClient({
           : await fetchRawHearingsForCompare();
 
       // Build DB lookup
-      const stripSuffix = (n: string) =>
-        n
-          .replace(/\s*\([^)]+\)\s*$/g, "")
-          .trim()
-          .toLowerCase();
       // [HSLD-13-ST85] Name, SSN and date, the key importRawHearings matches on;
       // a different time is the same hearing moved, which Update corrects.
+      // [HSLD-13-ST86] Built by the same helper the import uses.
       const dbKeys = new Set<string>();
-      for (const row of hearings) {
-        const base = stripSuffix(row.claimant || "");
-        const ssn = (row.ssn_last_4 || "").padStart(4, "0");
-        dbKeys.add(`${base}|${ssn}|${row.hearing_date || ""}`);
-      }
+      for (const row of hearings)
+        dbKeys.add(rawHearingKey(row.claimant, row.ssn_last_4, row.hearing_date));
 
       // Check each CSV row
       const newRecords: { claimant: string; date: string; ssn: string }[] = [];
@@ -313,9 +307,7 @@ export function ImportRawClient({
             : "";
         const ssn = rawSsn ? formatSSN(rawSsn) || "" : "";
 
-        const base = stripSuffix(claimant);
-        const key = `${base}|${ssn.padStart(4, "0")}|${date}`;
-        if (dbKeys.has(key)) {
+        if (dbKeys.has(rawHearingKey(claimant, ssn, date))) {
           duplicateRecords.push({ claimant, date, ssn });
           dupRows.add(row);
           continue;
