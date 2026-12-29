@@ -10,7 +10,7 @@ import {
   unarchiveHearingByHearingId,
 } from "@/app/(dashboard)/actions";
 import { EscapeToClose } from "@/hooks/use-escape-key";
-import { parseCsv } from "@/lib/csv";
+import { parseCsvRecords } from "@/lib/csv";
 
 export interface CasewellEntry {
   claimant: string;
@@ -21,6 +21,7 @@ export interface CasewellEntry {
   state: string;
   assignedRepName: string;
   statusDate: string;
+  sheetRow: number; // [HSLD-13-ST92] the Excel row, for "Row N" import errors
 }
 
 type CasewellCategory = "new" | "rescheduled" | "duplicate" | "archived";
@@ -112,7 +113,8 @@ export function CasewellCompareModal({
 
   const parseCasewellCsv = (text: string): CasewellEntry[] => {
     // [HSLD-13-ST36] the shared reader keeps quoted line breaks and "" quotes
-    const lines = parseCsv(text).map((r) => r.map((c) => c.trim()));
+    const records = parseCsvRecords(text);
+    const lines = records.map((r) => r.cells.map((c) => c.trim()));
     const headers = lines[0] ?? [];
     const headerLower = headers.map((h) => h.trim().toLowerCase());
     const findCol = (...candidates: string[]) => {
@@ -173,6 +175,7 @@ export function CasewellCompareModal({
         state,
         assignedRepName: cell(row, idxAssignedTo),
         statusDate: normalizeDate(cell(row, idxStatusDate)),
+        sheetRow: records[i].row,
       });
     }
     return entries;
@@ -344,7 +347,7 @@ export function CasewellCompareModal({
           e.statusDate,
         ],
         rowIndex: i,
-        row: i + 2,
+        row: e.sheetRow,
       }));
       const res = await fetch("/api/import/insert", {
         method: "POST",
