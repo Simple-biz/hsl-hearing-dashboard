@@ -259,12 +259,11 @@ export function badDate(values: Record<string, string | null | undefined>): stri
 }
 
 /** [HSLD-13-ST86] Import Raw's duplicate key, one copy for the check and the
- *  import: name without a trailing "(...)", lowercased; the last 4 SSN digits,
- *  or "" when there are none; the date as given. */
+ *  import: name without a trailing "(...)", lowercased; the SSN by formatSSN,
+ *  or "" when it has none ([HSLD-03-PR33]); the date as given. */
 export function rawHearingKey(claimant: unknown, ssn: unknown, date: unknown): string {
   const base = String(claimant ?? "").replace(/\s*\([^)]+\)\s*$/, "").trim().toLowerCase();
-  const digits = String(ssn ?? "").replace(/\D/g, "").slice(-4);
-  return `${base}|${digits && digits.padStart(4, "0")}|${String(date ?? "")}`;
+  return `${base}|${formatSSN(ssn) ?? ""}|${String(date ?? "")}`;
 }
 
 /** [HSLD-03-PR32] parseDate, plus the forms Postgres DATE also read before
