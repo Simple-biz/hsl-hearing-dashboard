@@ -338,7 +338,10 @@ export function ImportRawClient({
               const what = `${FIELD_LABELS[dbField] ?? dbField} "${val}"`;
               // [HSLD-13-ST90] only the hearing date makes the row unusable
               if (dbField === "hearing_date") badDate = what;
-              else blanked.push(what);
+              else {
+                blanked.push(what);
+                rec[`keep_${dbField}`] = "1"; // [HSLD-03-PR36] Update keeps the stored date
+              }
             }
           } else if (dbField === "ssn_last_4") {
             rec[dbField] = formatSSN(val);
@@ -352,7 +355,7 @@ export function ImportRawClient({
         else {
           records.push(rec);
           if (blanked.length > 0)
-            savedWithout.push(`Row ${csvData.lines[i]}, ${rec.claimant}: saved without ${blanked.join(", ")}`);
+            savedWithout.push(`Row ${csvData.lines[i]}, ${rec.claimant}: unreadable ${blanked.join(", ")} not saved`);
         }
       }
 
@@ -364,7 +367,7 @@ export function ImportRawClient({
       // [HSLD-03-PR32] Replace empties the table first, so rows left out would be lost
       if (mode === "replace" && notSaved.length > 0) {
         setError(
-          `Replace stopped, nothing changed: ${notSaved.length} row(s) have an unreadable date. ${notSaved.slice(0, 3).join("; ")}`,
+          `Replace stopped, nothing changed: ${notSaved.length} row(s) have an unreadable Hearing Date. ${notSaved.slice(0, 3).join("; ")}`,
         );
         setStep("preview");
         return;
@@ -841,11 +844,11 @@ export function ImportRawClient({
                 ))}
               </div>
             )}
-            {/* Saved, with an unreadable secondary date left empty. [HSLD-13-ST90] */}
+            {/* Rows kept, an unreadable secondary date not saved. [HSLD-13-ST90], [HSLD-03-PR36] */}
             {result.savedWithout.length > 0 && (
               <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-4 max-h-48 overflow-y-auto text-left">
                 <h4 className="text-sm font-semibold text-amber-700 dark:text-amber-400 mb-2">
-                  Saved with a date left empty ({result.savedWithout.length})
+                  Dates not saved ({result.savedWithout.length})
                 </h4>
                 {result.savedWithout.map((e, i) => (
                   <div
