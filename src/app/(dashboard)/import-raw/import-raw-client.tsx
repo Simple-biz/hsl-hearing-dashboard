@@ -279,11 +279,13 @@ export function ImportRawClient({
             : "";
         const ssn = rawSsn ? formatSSN(rawSsn) || "" : "";
 
-        if (dbKeys.has(rawHearingKey(claimant, ssn, date))) {
+        const key = rawHearingKey(claimant, ssn, date);
+        if (dbKeys.has(key)) {
           duplicateRecords.push({ claimant, date, ssn });
           dupRows.add(row);
           continue;
         }
+        dbKeys.add(key); // [HSLD-13-ST91] a second copy in the sheet is a duplicate
         newRecords.push({ claimant, date, ssn });
       }
 
@@ -386,6 +388,7 @@ export function ImportRawClient({
         totalImported += res.imported;
         totalUpdated += res.updated;
         totalSkipped += res.skipped;
+        notSaved.push(...res.clashes); // [HSLD-13-ST91]
         setProgress(
           Math.min(
             100,
