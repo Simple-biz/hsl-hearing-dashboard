@@ -72,14 +72,20 @@ export async function importRawHearings(
 
   // For skip/update modes, pre-fetch all existing records for matching
   let existingMap: Map<string, number> | null = null;
+  const sharedKeys = new Set<string>();
+  const clashes: string[] = []; // listed by the page, not counted as skipped
   if (mode !== "replace") {
     const { rows: existing } = await db.query(
       `SELECT id, claimant, ssn_last_4, hearing_date::text AS hearing_date FROM raw_hearings`,
     );
     existingMap = new Map();
     // [HSLD-13-ST86] the same key the page's duplicate check builds
-    for (const row of existing)
-      existingMap.set(rawHearingKey(row.claimant, row.ssn_last_4, row.hearing_date), row.id);
+    for (const row of existing) {
+      const key = rawHearingKey(row.claimant, row.ssn_last_4, row.hearing_date);
+      // [HSLD-13-ST91] a key on two saved rows: Update cannot tell which is meant
+      if (existingMap.has(key)) sharedKeys.add(key);
+      existingMap.set(key, row.id);
+    }
   }
 
   // Separate records into inserts and updates
@@ -96,7 +102,9 @@ export async function importRawHearings(
     const key = rawHearingKey(claimant, rec.ssn_last_4, rec.hearing_date);
 
     if (existingMap && existingMap.has(key)) {
-      if (mode === "update") {
+      if (mode === "update" && sharedKeys.has(key)) {
+        clashes.push(`Row ${rec.row_label ?? "?"}, ${claimant}: matches more than one saved row, none updated`);
+      } else if (mode === "update") {
         toUpdate.push({ id: existingMap.get(key)!, rec });
       } else {
         skipped++;
@@ -207,7 +215,7 @@ export async function importRawHearings(
       : `RAW import: ${imported} new, ${updated} updated, ${skipped} skipped (mode: ${mode})`;
   await logAction("import_raw_hearings", msg);
 
-  return { imported, updated, skipped };
+  return { imported, updated, skipped, clashes };
 }
 
 // ── Clear raw_hearings ──

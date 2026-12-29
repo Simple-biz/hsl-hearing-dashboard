@@ -252,6 +252,7 @@ export function ImportRawClient({
       }[] = [];
       let emptyCount = 0;
       const dupRows = new Set<string[]>();
+      const sheetKeys = new Set<string>();
 
       for (const row of csvData.rows) {
         const claimant =
@@ -279,7 +280,14 @@ export function ImportRawClient({
             : "";
         const ssn = rawSsn ? formatSSN(rawSsn) || "" : "";
 
-        if (dbKeys.has(rawHearingKey(claimant, ssn, date))) {
+        const key = rawHearingKey(claimant, ssn, date);
+        // [HSLD-13-ST91] a later copy in the sheet is left out by the import, as a skip
+        if (sheetKeys.has(key)) {
+          emptyCount++;
+          continue;
+        }
+        sheetKeys.add(key);
+        if (dbKeys.has(key)) {
           duplicateRecords.push({ claimant, date, ssn });
           dupRows.add(row);
           continue;
@@ -315,8 +323,8 @@ export function ImportRawClient({
           : null;
       const notSaved: string[] = [];
       const savedWithout: string[] = [];
+      const firstRow = new Map<string, number>(); // [HSLD-13-ST91] key -> the row that keeps it
       for (const [i, row] of csvData.rows.entries()) {
-        if (skipRows?.has(row)) continue;
         let badDate: string | null = null;
         const blanked: string[] = [];
         const rec: Record<string, string | null> = {};
@@ -350,9 +358,17 @@ export function ImportRawClient({
           }
         }
         if (!rec.claimant) continue;
+        // [HSLD-13-ST91] the first copy of a key in the sheet is used; a later copy is listed
+        const key = rawHearingKey(rec.claimant, rec.ssn_last_4, rec.hearing_date);
+        const first = badDate ? undefined : firstRow.get(key);
+        if (!badDate && first === undefined) firstRow.set(key, csvData.lines[i]);
+        if (skipRows?.has(row)) continue;
         // [HSLD-13-ST87] leave the row out and say so, rather than fail the batch
         if (badDate) notSaved.push(`Row ${csvData.lines[i]}, ${rec.claimant}: unreadable ${badDate}`);
+        else if (first !== undefined)
+          notSaved.push(`Row ${csvData.lines[i]}, ${rec.claimant}: same name, SSN and date as Row ${first}, not saved`);
         else {
+          rec.row_label = String(csvData.lines[i]); // for the server's clash message
           records.push(rec);
           if (blanked.length > 0)
             savedWithout.push(`Row ${csvData.lines[i]}, ${rec.claimant}: unreadable ${blanked.join(", ")} not saved`);
@@ -367,7 +383,7 @@ export function ImportRawClient({
       // [HSLD-03-PR32] Replace empties the table first, so rows left out would be lost
       if (mode === "replace" && notSaved.length > 0) {
         setError(
-          `Replace stopped, nothing changed: ${notSaved.length} row(s) have an unreadable Hearing Date. ${notSaved.slice(0, 3).join("; ")}`,
+          `Replace stopped, nothing changed: ${notSaved.length} row(s) would be left out. ${notSaved.slice(0, 3).join("; ")}`,
         );
         setStep("preview");
         return;
@@ -386,6 +402,7 @@ export function ImportRawClient({
         totalImported += res.imported;
         totalUpdated += res.updated;
         totalSkipped += res.skipped;
+        notSaved.push(...res.clashes); // [HSLD-13-ST91]
         setProgress(
           Math.min(
             100,
