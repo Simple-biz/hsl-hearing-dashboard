@@ -167,8 +167,10 @@ export async function importRawHearings(
           rep = $1, claim_type = $2, hearing_time = $3, time_zone = $4,
           claimant_location = $5, representative_location = $6,
           city = $7, state = $8, alj = $9, medical_expert = $10,
-          vocational_expert = $11, status_date = $12,
-          entered_hearing_level_date = $13, download_type = $14,
+          vocational_expert = $11,
+          status_date = CASE WHEN $19 THEN status_date ELSE $12::date END,
+          entered_hearing_level_date = CASE WHEN $20 THEN entered_hearing_level_date ELSE $13::date END,
+          download_type = $14,
           time_adjustment = $15, converted_time = $16, month = $17
          WHERE id = $18`,
         [
@@ -190,6 +192,9 @@ export async function importRawHearings(
           rec.converted_time || null,
           rec.month || null,
           id,
+          // [HSLD-03-PR36] an unreadable date in the file keeps the stored one
+          rec.keep_status_date === "1",
+          rec.keep_entered_hearing_level_date === "1",
         ],
       );
       updated++;
